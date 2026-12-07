@@ -1,0 +1,211 @@
+@import "../styles/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "ss02";
+    background-color: hsl(var(--background));
+    background-image:
+      linear-gradient(180deg, hsl(var(--background) / 0.82), hsl(var(--background) / 0.94)),
+      url("/art/mineral-glow.jpg");
+    background-size: cover;
+    background-attachment: scroll;
+    background-position: center;
+  }
+
+  @media (min-width: 1024px) {
+    body {
+      background-attachment: fixed;
+    }
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -18%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at 12% 8%, hsl(174 90% 52% / 0.22), transparent 42%),
+      radial-gradient(ellipse at 88% 0%, hsl(12 96% 58% / 0.18), transparent 38%),
+      radial-gradient(ellipse at 70% 90%, hsl(40 96% 58% / 0.12), transparent 40%);
+    animation: edge-drift 24s ease-in-out infinite alternate;
+  }
+
+  body > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  ::selection {
+    background: hsl(174 88% 58% / 0.45);
+    color: var(--brand-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .surface-card {
+    background: hsl(var(--card) / 0.88);
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--shadow-card);
+    border-radius: var(--radius);
+    backdrop-filter: blur(16px);
+  }
+
+  .glass-panel {
+    background: hsl(var(--card) / 0.78);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid hsl(var(--border) / 0.9);
+    box-shadow: var(--shadow-card);
+    border-radius: var(--radius);
+  }
+
+  .bg-brand {
+    background-image: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+  }
+
+  .text-brand-ink {
+    color: var(--brand-ink);
+  }
+
+  .hero-stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius);
+    min-height: 196px;
+    color: #f4fff8;
+    box-shadow: var(--shadow-pop);
+  }
+
+  .hero-stage img {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    object-fit: cover;
+  }
+
+  .hero-stage .hero-shade {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(105deg, hsl(224 58% 8% / 0.9) 0%, hsl(215 46% 10% / 0.55) 46%, hsl(12 90% 46% / 0.32) 100%);
+  }
+
+  .lift-card {
+    transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .lift-card:hover {
+    transform: translateY(-3px);
+    border-color: hsl(var(--primary) / 0.55);
+    box-shadow: var(--shadow-pop);
+  }
+
+  .num {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: hsl(var(--muted));
+  }
+
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.08), transparent);
+    animation: edge-shimmer 1.6s infinite;
+  }
+}
+
+@keyframes edge-drift {
+  from {
+    transform: translate3d(-2%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, 2%, 0) scale(1.06);
+  }
+}
+
+@keyframes edge-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes edge-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise-in {
+  animation: edge-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  body::before,
+  .skeleton::after,
+  .rise-in {
+    animation: none;
+  }
+
+  .lift-card:hover {
+    transform: none;
+  }
+}
+
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+  }
+}

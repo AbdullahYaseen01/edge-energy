@@ -1,0 +1,85 @@
+:root {
+  color-scheme: light;
+  --background: 198 62% 96%;
+  --foreground: 215 52% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: 215 52% 12%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 215 52% 12%;
+  --primary: 187 84% 34%;
+  --primary-foreground: 180 40% 98%;
+  --secondary: 190 48% 92%;
+  --secondary-foreground: 215 48% 14%;
+  --muted: 198 36% 92%;
+  --muted-foreground: 215 18% 32%;
+  --accent: 12 94% 52%;
+  --accent-foreground: 20 40% 8%;
+  --destructive: 348 82% 48%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 196 32% 80%;
+  --input: 196 32% 80%;
+  --ring: 187 84% 36%;
+  --radius: 1rem;
+  --sidebar: 196 48% 94%;
+  --sidebar-foreground: 215 48% 14%;
+  --elevated: 0 0% 100%;
+  --shadow-card: 0 1px 2px hsl(215 50% 10% / 0.05), 0 16px 40px hsl(187 60% 24% / 0.1);
+  --shadow-pop: 0 20px 50px hsl(215 50% 10% / 0.16);
+  --producing: 168 78% 28%;
+  --permitted: 262 78% 50%;
+  --royalty: 204 92% 42%;
+  --positive: 152 74% 30%;
+  --risk: 348 82% 46%;
+  --pending: 36 94% 40%;
+  --chart-grid: 196 30% 84%;
+  --chart-axis: 215 16% 34%;
+  --brand-from: #2ee6c7;
+  --brand-to: #ff6b3d;
+  --brand-ink: #102018;
+  --shell-offset: 6.75rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: 224 48% 7%;
+  --foreground: 180 40% 96%;
+  --card: 222 40% 11%;
+  --card-foreground: 180 40% 96%;
+  --popover: 224 46% 9%;
+  --popover-foreground: 180 40% 96%;
+  --primary: 174 88% 58%;
+  --primary-foreground: 190 50% 8%;
+  --secondary: 222 32% 16%;
+  --secondary-foreground: 180 30% 96%;
+  --muted: 222 28% 15%;
+  --muted-foreground: 200 18% 76%;
+  --accent: 12 96% 64%;
+  --accent-foreground: 20 40% 8%;
+  --destructive: 350 90% 68%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 220 28% 22%;
+  --input: 220 28% 24%;
+  --ring: 174 88% 58%;
+  --sidebar: 226 46% 8%;
+  --sidebar-foreground: 180 30% 96%;
+  --elevated: 222 34% 15%;
+  --shadow-card: 0 1px 0 hsl(174 80% 80% / 0.08) inset, 0 18px 40px hsl(224 70% 2% / 0.55);
+  --shadow-pop: 0 24px 64px hsl(224 70% 2% / 0.62);
+  --producing: 168 78% 58%;
+  --permitted: 268 92% 78%;
+  --royalty: 200 96% 70%;
+  --positive: 152 74% 58%;
+  --risk: 350 92% 72%;
+  --pending: 40 96% 64%;
+  --chart-grid: 222 24% 22%;
+  --chart-axis: 190 16% 76%;
+  --brand-from: #5efae0;
+  --brand-to: #ff7a4d;
+  --brand-ink: #102018;
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --shell-offset: 3.5rem;
+  }
+}

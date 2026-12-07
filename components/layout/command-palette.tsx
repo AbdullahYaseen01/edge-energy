@@ -1,0 +1,68 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { useUiStore } from "@/store/ui-store";
+import type { SearchItem } from "@/types";
+
+const ACTIONS = [
+  { label: "Open the map", href: "/map" },
+  { label: "Review outreach", href: "/outreach" },
+  { label: "Investment criteria", href: "/criteria" },
+  { label: "Valuation studio", href: "/valuation" },
+];
+
+export function CommandPalette() {
+  const open = useUiStore((state) => state.paletteOpen);
+  const setOpen = useUiStore((state) => state.setPaletteOpen);
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<SearchItem[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handle = window.setTimeout(() => {
+      void fetch(`/api/search?q=${encodeURIComponent(query)}`)
+        .then((response) => response.json())
+        .then((data: SearchItem[]) => setItems(data))
+        .catch(() => setItems([]));
+    }, 120);
+    return () => window.clearTimeout(handle);
+  }, [open, query]);
+
+  const groups = items.reduce<Record<string, SearchItem[]>>((acc, item) => {
+    acc[item.group] = [...(acc[item.group] ?? []), item];
+    return acc;
+  }, {});
+
+  return (
+    <CommandDialog open={open} onOpenChange={setOpen}>
+      <Command shouldFilter={false}>
+        <CommandInput placeholder="Owners, API numbers, leases, counties, operators" value={query} onValueChange={setQuery} />
+        <CommandList>
+          <CommandEmpty>No matches in the current book.</CommandEmpty>
+          {Object.entries(groups).map(([group, entries]) => (
+            <CommandGroup key={group} heading={group}>
+              {entries.map((item) => (
+                <CommandItem key={item.id} value={item.id} onSelect={() => { setOpen(false); router.push(item.href); }}>
+                  <span className="min-w-0">
+                    <span className="block truncate">{item.label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{item.hint}</span>
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+          <CommandGroup heading="Actions">
+            {ACTIONS.map((action) => (
+              <CommandItem key={action.href} value={action.label} onSelect={() => { setOpen(false); router.push(action.href); }}>
+                {action.label}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+    </CommandDialog>
+  );
+}
