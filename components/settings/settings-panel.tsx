@@ -19,8 +19,8 @@ export function SettingsPanel() {
       <PageHeader eyebrow="System" title="Settings" description="Appearance and alert preferences for this browser. Sign-in arrives with the real API." />
       <section className="surface-card p-4">
         <h2 className="font-semibold">Profile</h2>
-        <p className="mt-1 text-sm">Alex Moreau · Director of Acquisitions</p>
-        <p className="text-sm text-muted-foreground">alex.moreau@edge-energy.example</p>
+        <p className="mt-1 text-sm">Nathan · Director of Acquisitions</p>
+        <p className="text-sm text-muted-foreground">nathan@edge-energy.example</p>
       </section>
       <section className="surface-card space-y-3 p-4">
         <h2 className="font-semibold">Appearance</h2>

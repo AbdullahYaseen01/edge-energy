@@ -104,7 +104,7 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
         ownerId: row.primaryOwnerId,
         channel: "letter" as const,
         subject: `${place} mineral offer · ${row.assetId}`,
-        body: `Dear ${row.primaryOwnerName},\n\nEDGE Energy is prepared to discuss a purchase of your interest in ${row.assetId}, ${place}. The desk recommendation is ${formatMoney(row.recommendedOffer)} against an estimated value of ${formatMoney(row.estimatedValue)}. This draft is waiting for your approval and has not been sent.\n\nAlex Moreau\nDirector of Acquisitions\nEDGE Energy`,
+        body: `Dear ${row.primaryOwnerName},\n\nEDGE Energy is prepared to discuss a purchase of your interest in ${row.assetId}, ${place}. The desk recommendation is ${formatMoney(row.recommendedOffer)} against an estimated value of ${formatMoney(row.estimatedValue)}. This draft is waiting for your approval and has not been sent.\n\nNathan\nDirector of Acquisitions\nEDGE Energy`,
         status: "pending" as const,
         scheduledFor: null,
         createdAt: new Date().toISOString(),

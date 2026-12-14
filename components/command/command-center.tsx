@@ -26,7 +26,7 @@ export function CommandCenter({ data }: { data: CommandCenterData }) {
         <img src="/art/basin-dawn.jpg" alt="" />
         <div className="hero-shade" />
         <div className="relative max-w-2xl">
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#b8fff3]">Welcome back, Alex</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#b8fff3]">Welcome back, Nathan</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Command Center</h1>
           <p className="mt-2 text-sm text-white/80">
             AI found {data.newQualified24h} new qualified {data.newQualified24h === 1 ? "opportunity" : "opportunities"} in the last 24 hours. Review them before the morning outreach queue.

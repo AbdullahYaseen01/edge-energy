@@ -233,12 +233,12 @@ function TopBar({ notifications }: { notifications: AppNotification[] }) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" className="flex h-9 items-center gap-2 rounded-md border bg-card px-2" aria-label="Account menu">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-brand-ink">AM</span>
-            <span className="hidden text-left text-xs leading-tight lg:block"><span className="block font-medium">Alex Moreau</span><span className="text-muted-foreground">Acquisitions</span></span>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-brand-ink">N</span>
+            <span className="hidden text-left text-xs leading-tight lg:block"><span className="block font-medium">Nathan</span><span className="text-muted-foreground">Acquisitions</span></span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuLabel>alex.moreau@edge-energy.example</DropdownMenuLabel>
+          <DropdownMenuLabel>nathan@edge-energy.example</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => router.push("/settings")}>Settings</DropdownMenuItem>
           <DropdownMenuItem disabled>Local preview · no sign-in yet</DropdownMenuItem>

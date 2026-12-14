@@ -908,7 +908,7 @@ function letterBody(owner: Owner, opportunity: OpportunityDetail, place: string)
     "This note is a draft for your approval. Nothing is sent, and nothing becomes a binding offer, until you approve it and a purchase agreement is signed. The owner can decline and we will close the file.",
     "",
     "Respectfully,",
-    "Alex Moreau",
+    "Nathan",
     "Director of Acquisitions",
     "EDGE Energy",
   ].join("\n");
