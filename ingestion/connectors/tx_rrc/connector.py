@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import shutil
 import zipfile
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from ingestion.matching import OperatorResolver
 from ingestion.normalize import display_name
 from ingestion.quality import duplicate_api, invalid_coordinates, null_rate
 
+from .godrive import GoDrive
 from .parsers import (
     LeaseMonth,
     PermitRecord,
@@ -54,29 +56,42 @@ class TxRrcConnector(BaseConnector[Row, Row]):
 
     # ---------- fetch ----------
 
-    def _obtain(self, kind: str, url_key: str) -> RawFile | None:
-        """Use a file already in the inbox, else try the configured share link. Returns None if neither works."""
+    def _raw(self, kind: str, path: Path, url: str) -> RawFile:
+        return RawFile(url=url, sha256=sha256_file(path), name=path.name, path=path, meta={"kind": kind})
+
+    def _obtain(self, kind: str, url_key: str, filenames: list[str]) -> list[RawFile]:
+        """Use files already in the inbox, else download `filenames` from the configured GoDrive share link."""
         self.inbox.mkdir(parents=True, exist_ok=True)
         existing = sorted(self.inbox.glob(f"{kind}*"), key=lambda path: path.stat().st_mtime, reverse=True)
-        path: Path | None = existing[0] if existing else None
+        if existing:
+            return [self._raw(kind, path, path.as_uri()) for path in existing if path.is_file()]
         url = str(self.config.get(url_key, ""))
-        if path is None and url:
-            try:
-                path = self.http.download(url, self.inbox / f"{kind}.zip")
-            except FetchError as error:
-                self.stats.fail(f"{kind}: {error} Place the file in {self.inbox} as {kind}.zip to load it.")
-                return None
-        if path is None:
-            return None
-        return RawFile(url=url or path.as_uri(), sha256=sha256_file(path), name=path.name, path=path, meta={"kind": kind})
+        if not url:
+            return []
+        drive = GoDrive(self.http, url)
+        raws = []
+        try:
+            listed = {file.name.lower(): file for file in drive.listing()}
+            for filename in filenames:
+                file = listed.get(filename.lower())
+                if file is None:
+                    self.stats.fail(f"{kind}: {filename} is not listed at {url}.")
+                    continue
+                path = drive.download(file, self.settings.data_dir / "download" / self.name / f"{kind}_{file.name}")
+                raws.append(self._raw(kind, path, f"{url}#{file.name}"))
+        except FetchError as error:
+            self.stats.fail(f"{kind}: {error} Place the file in {self.inbox} with a name starting '{kind}' to load it.")
+        return raws
 
     def fetch(self, mode: Mode, cursor: dict[str, str]) -> list[RawFile]:
-        raws = [
-            self._obtain("well_layers", "well_layers_url"),
-            self._obtain("permits", "permits_daily_url"),
-            self._obtain("pdq", "pdq_dump_url"),
+        # The PDQ dump is 3.5 GB and RRC rebuilds it monthly, so fetch it on backfill or once per month.
+        this_month = date.today().strftime("%Y%m")
+        want_pdq = mode == "backfill" or cursor.get("last_pdq_month") != this_month
+        found = [
+            *self._obtain("well_layers", "well_layers_url", [f"well{code}.zip" for code in sorted(self.county_codes)]),
+            *self._obtain("permits", "permits_daily_url", ["daf420.dat"]),
+            *(self._obtain("pdq", "pdq_dump_url", ["PDQ_DSV.zip"]) if want_pdq else []),
         ]
-        found = [raw for raw in raws if raw is not None]
         if not found:
             raise FetchError(f"No RRC files could be downloaded or found in {self.inbox}.")
         self._mode = mode
@@ -111,22 +126,23 @@ class TxRrcConnector(BaseConnector[Row, Row]):
                 yield record
 
     def _parse_layers(self, path: Path) -> Iterator[WellPoint | WellLine]:
-        work = self.settings.data_dir / "work" / "tx_rrc_layers"
-        work.mkdir(parents=True, exist_ok=True)
-        archives = [path] if zipfile.is_zipfile(path) else []
-        with zipfile.ZipFile(path) if archives else _NullZip() as outer:
-            names = outer.namelist()
-            for code in sorted(self.county_codes):
-                for member in (name for name in names if Path(name).name.lower() == f"well{code}.zip"):
-                    outer.extract(member, work)
-                    with zipfile.ZipFile(work / member) as inner:
-                        inner.extractall(work / code)
-                for suffix in ("s", "l"):
-                    for shp in (work).rglob(f"well{code}{suffix}.shp"):
-                        if suffix == "s":
-                            yield from parse_well_points(shp, code)
-                        else:
-                            yield from parse_well_lines(shp)
+        """Read one county's `wellNNN.zip`, or an archive of several, keeping only configured counties."""
+        work = self.settings.data_dir / "work" / "tx_rrc_layers" / path.stem
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        with zipfile.ZipFile(path) as archive:
+            archive.extractall(work)
+        for inner in list(work.rglob("*.zip")):
+            if inner.stem.lower()[4:] in self.county_codes:
+                with zipfile.ZipFile(inner) as archive:
+                    archive.extractall(work / inner.stem)
+        shapefiles = {shp.name.lower(): shp for shp in work.rglob("*") if shp.suffix.lower() == ".shp"}
+        for code in sorted(self.county_codes):
+            if (points := shapefiles.get(f"well{code}s.shp")) is not None:
+                yield from parse_well_points(points, code)
+            if (lines := shapefiles.get(f"well{code}l.shp")) is not None:
+                yield from parse_well_lines(lines)
+        shutil.rmtree(work, ignore_errors=True)
 
     def _parse_pdq(self, path: Path) -> Iterator[LeaseMonth | tuple[str, str]]:
         with zipfile.ZipFile(path) as archive:
@@ -246,7 +262,10 @@ class TxRrcConnector(BaseConnector[Row, Row]):
 
     def next_cursor(self, cursor: dict[str, str], raws: list[RawFile]) -> dict[str, str]:
         today = date.today()
-        return {**cursor, "last_cycle": f"{today.year}{today.month:02d}", "last_run": today.isoformat()}
+        month = f"{today.year}{today.month:02d}"
+        loaded_pdq = any(raw.meta["kind"] == "pdq" for raw in raws)
+        return {**cursor, "last_cycle": month, "last_run": today.isoformat(),
+                **({"last_pdq_month": month} if loaded_pdq else {})}
 
     def quality_checks(self, conn: Conn) -> list[QualityCheck]:
         checks = [
@@ -260,17 +279,3 @@ class TxRrcConnector(BaseConnector[Row, Row]):
         if self.ctx.resolver and self.ctx.resolver.reviews:
             log.info("operators.review_queued", count=self.ctx.resolver.reviews)
         return checks
-
-
-class _NullZip:
-    def __enter__(self) -> _NullZip:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def namelist(self) -> list[str]:
-        return []
-
-    def extract(self, member: str, path: Path) -> str:
-        raise FileNotFoundError(member)

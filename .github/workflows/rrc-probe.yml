@@ -4,14 +4,34 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
       - run: |
-          mkdir pages
-          curl -sS -m 60 -c jar -A "EDGE-Energy-Ingestion/0.2" -o pages/permits.html "https://mft.rrc.texas.gov/link/5f07cc72-2e79-4df8-ade1-9aeb792e03fc"
-          curl -sS -m 60 -A "EDGE-Energy-Ingestion/0.2" -o pages/pdq.html "https://mft.rrc.texas.gov/link/1f5ddb8d-329a-4459-b7f8-177b4f5ee60d"
-          curl -sS -m 60 -A "EDGE-Energy-Ingestion/0.2" -o pages/layers.html "https://mft.rrc.texas.gov/link/d551fb20-442e-4b67-84fa-ac3f23ecabb4"
-          curl -sS -m 30 -o pages/robots.txt -w "robots %{http_code}\n" "https://mft.rrc.texas.gov/robots.txt"
-          ls -la pages
+          mkdir -p probe
+          python - <<'EOF'
+          from pathlib import Path
+          from ingestion.http import HttpClient
+          from ingestion.connectors.tx_rrc.godrive import GoDrive
+          out = Path("probe")
+          http = HttpClient("EDGE-Energy-Ingestion/0.2", 1.0)
+          for url, name in [("https://mft.rrc.texas.gov/link/5f07cc72-2e79-4df8-ade1-9aeb792e03fc", "daf420.dat"),
+                            ("https://mft.rrc.texas.gov/link/d551fb20-442e-4b67-84fa-ac3f23ecabb4", "well329.zip")]:
+              drive = GoDrive(http, url)
+              file = next(f for f in drive.listing() if f.name == name)
+              path = drive.download(file, out / name)
+              print(name, path.stat().st_size)
+          EOF
+          head -c 4000 probe/daf420.dat > probe/daf420_head.txt
+          cut -c1-2 probe/daf420.dat | sort | uniq -c
+          unzip -l probe/well329.zip
+          python -m pytest -q ingestion/tests
       - uses: actions/upload-artifact@v4
         with:
-          name: pages
-          path: pages
+          name: probe
+          path: |
+            probe/daf420_head.txt
+            probe/well329.zip

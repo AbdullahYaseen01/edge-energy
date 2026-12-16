@@ -35,15 +35,16 @@ class HttpClient:
             time.sleep(delay)
         self._last = time.monotonic()
 
-    def _send(self, url: str, params: dict[str, Any] | None, stream_to: Path | None) -> httpx.Response:
+    def _send(self, url: str, params: dict[str, Any] | None, stream_to: Path | None, form: dict[str, str] | None = None) -> httpx.Response:
         attempt = 0
+        method = "POST" if form is not None else "GET"
         while True:
             self._wait()
             try:
                 if stream_to is None:
-                    response = self._client.get(url, params=params)
+                    response = self._client.request(method, url, params=params, data=form)
                 else:
-                    with self._client.stream("GET", url, params=params) as response:
+                    with self._client.stream(method, url, params=params, data=form) as response:
                         if response.status_code == 200:
                             stream_to.parent.mkdir(parents=True, exist_ok=True)
                             with stream_to.open("wb") as handle:
@@ -69,8 +70,16 @@ class HttpClient:
     def get_bytes(self, url: str, params: dict[str, Any] | None = None) -> bytes:
         return self._send(url, params, None).content
 
+    def get_text(self, url: str) -> str:
+        return self._send(url, None, None).text
+
+    def post_download(self, url: str, form: dict[str, str], dest: Path) -> Path:
+        return self._check_file(self._send(url, None, dest, form), url, dest)
+
     def download(self, url: str, dest: Path) -> Path:
-        response = self._send(url, None, dest)
+        return self._check_file(self._send(url, None, dest), url, dest)
+
+    def _check_file(self, response: httpx.Response, url: str, dest: Path) -> Path:
         content_type = response.headers.get("content-type", "")
         if "text/html" in content_type:
             dest.unlink(missing_ok=True)
