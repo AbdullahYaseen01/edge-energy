@@ -57,6 +57,7 @@ def test_rrc_reload_is_idempotent(conn) -> None:  # type: ignore[no-untyped-def]
     rows = [
         WellPoint("4236599991", None, "365", 5, "producing", "gas", 32.17, -94.31, "NAD83"),
         WellLine("4236599991", [(-94.31, 32.17), (-94.31, 32.12)], "horizontal"),
+        WellLine("4236599991", [(-94.31, 32.17)], "horizontal"),  # one point is not a line: fails alone
         PermitRecord("9999991", "365", "TEST UNIT", "1H", "06", "990001", "Test Operating, LLC", 15000, "drill",
                      date(2026, 1, 2), date(2026, 1, 9), True, False, "4236599991", 32.17, -94.31),
         ("4236599991", "G-06-999991"),
@@ -65,12 +66,16 @@ def test_rrc_reload_is_idempotent(conn) -> None:  # type: ignore[no-untyped-def]
     tables = ("wells", "permits", "leases", "production_monthly", "operators")
     first = TxRrcConnector(load_settings())
     first.load(conn, list(rows), conn.source_id)
-    assert first.stats.failed == 0
+    assert first.stats.failed == 1
     assert conn.execute("SELECT \"lateral\" IS NOT NULL AS ok FROM wells WHERE api10 = '4236599991'").fetchone()["ok"]
     counts = {table: _count(conn, table) for table in tables}
     again = TxRrcConnector(load_settings())
     again.load(conn, list(rows), conn.source_id)
     assert {table: _count(conn, table) for table in tables} == counts
-    assert again.stats.inserted == 0 and again.stats.failed == 0
+    assert again.stats.inserted == 0 and again.stats.failed == 1
+    production = conn.execute(
+        "SELECT l.operator_id IS NOT NULL AS has_operator FROM production_monthly p JOIN leases l ON l.id = p.lease_id WHERE p.entity_key = 'TX-G-06-999991'"
+    ).fetchone()
+    assert production is not None and production["has_operator"]
     # "Test Operating, LLC" and "TEST OPERATING LLC" resolve to one operator.
     assert _count(conn, "operators") == counts["operators"]

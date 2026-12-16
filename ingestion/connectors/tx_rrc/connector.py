@@ -41,6 +41,59 @@ class _Ctx:
     resolver: OperatorResolver | None = None
 
 
+BATCH_SIZE = 2000
+
+PERMIT_SQL = """INSERT INTO permits (state_code, permit_number, api10, operator_id, county_fips, basin_slug, well_name,
+     filed_date, approved_date, permit_type, proposed_depth_ft, location, source_record_id)
+   VALUES ('TX', %(permit)s, %(api10)s, %(operator)s, %(fips)s, %(basin)s, %(name)s, %(filed)s, %(approved)s, %(type)s,
+     %(depth)s, %(location)s::geometry, %(source)s)
+   ON CONFLICT (state_code, permit_number) DO UPDATE SET api10 = COALESCE(EXCLUDED.api10, permits.api10),
+     operator_id = EXCLUDED.operator_id, approved_date = EXCLUDED.approved_date, permit_type = EXCLUDED.permit_type,
+     proposed_depth_ft = EXCLUDED.proposed_depth_ft, location = COALESCE(EXCLUDED.location, permits.location),
+     source_record_id = EXCLUDED.source_record_id
+   WHERE (permits.approved_date, permits.permit_type, permits.proposed_depth_ft, permits.operator_id)
+     IS DISTINCT FROM (EXCLUDED.approved_date, EXCLUDED.permit_type, EXCLUDED.proposed_depth_ft, EXCLUDED.operator_id)
+     OR (permits.location IS NULL AND EXCLUDED.location IS NOT NULL)
+   RETURNING (xmax = 0) AS inserted"""
+
+WELL_SQL = """INSERT INTO wells (api10, api14, state_code, county_fips, basin_slug, status, well_type, surface, source_record_id)
+   VALUES (%(api10)s, %(api14)s, 'TX', %(fips)s, %(basin)s, %(status)s, %(type)s,
+     ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326), %(source)s)
+   ON CONFLICT (api10) DO UPDATE SET status = EXCLUDED.status, well_type = EXCLUDED.well_type,
+     surface = EXCLUDED.surface, api14 = COALESCE(EXCLUDED.api14, wells.api14), source_record_id = EXCLUDED.source_record_id
+   WHERE (wells.status, wells.well_type) IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.well_type)
+     OR wells.surface IS NULL OR NOT ST_Equals(wells.surface, EXCLUDED.surface)
+   RETURNING (xmax = 0) AS inserted"""
+
+# Layer lines are NAD27; transform so they sit on NAD83 surface points.
+# LATERAL is a reserved word in Postgres, so the column name must be quoted.
+LATERAL_SQL = """UPDATE wells SET "lateral" = ST_Transform(ST_SetSRID(ST_GeomFromText(%(wkt)s), 4267), 4326),
+     orientation = %(orientation)s::well_orientation
+   WHERE api10 = %(api10)s AND ("lateral" IS NULL OR orientation <> %(orientation)s::well_orientation)
+   RETURNING false AS inserted"""
+
+WELL_LEASE_SQL = """WITH lease AS (
+     INSERT INTO leases (state_code, state_lease_id, district) VALUES ('TX', %(key)s, %(district)s)
+     ON CONFLICT (state_code, state_lease_id) DO UPDATE SET district = EXCLUDED.district
+     RETURNING id)
+   UPDATE wells SET lease_id = (SELECT id FROM lease)
+   WHERE api10 = %(api10)s AND lease_id IS DISTINCT FROM (SELECT id FROM lease)
+   RETURNING false AS inserted"""
+
+# Names and operators come with every month; only touch the lease when they change.
+PRODUCTION_SQL = """WITH touch AS (
+     UPDATE leases SET name = %(name)s, operator_id = %(operator)s
+     WHERE state_code = 'TX' AND state_lease_id = %(key)s
+       AND (name, operator_id) IS DISTINCT FROM (%(name)s::text, %(operator)s::uuid))
+   INSERT INTO production_monthly (entity_type, entity_key, lease_id, month, oil_bbl, gas_mcf, source_record_id)
+   VALUES ('lease', %(entity)s, (SELECT id FROM leases WHERE state_code = 'TX' AND state_lease_id = %(key)s),
+     %(month)s, %(oil)s, %(gas)s, %(source)s)
+   ON CONFLICT (entity_type, entity_key, month) DO UPDATE SET oil_bbl = EXCLUDED.oil_bbl, gas_mcf = EXCLUDED.gas_mcf,
+     source_record_id = EXCLUDED.source_record_id
+   WHERE (production_monthly.oil_bbl, production_monthly.gas_mcf) IS DISTINCT FROM (EXCLUDED.oil_bbl, EXCLUDED.gas_mcf)
+   RETURNING (xmax = 0) AS inserted"""
+
+
 class TxRrcConnector(BaseConnector[Row, Row]):
     name = "tx_rrc"
     parser_version = "tx-rrc-v1"
@@ -176,90 +229,78 @@ class TxRrcConnector(BaseConnector[Row, Row]):
     def load(self, conn: Conn, rows: Iterable[Row], source_record_id: str) -> None:
         if self.ctx.resolver is None:
             self.ctx.resolver = OperatorResolver(conn, self.name)
-        resolver = self.ctx.resolver
+        batch: list[Row] = []
         for row in rows:
+            if batch and (type(row) is not type(batch[0]) or len(batch) >= BATCH_SIZE):
+                self._load_batch(conn, batch, source_record_id)
+                batch = []
+            batch.append(row)
+        if batch:
+            self._load_batch(conn, batch, source_record_id)
+
+    def _load_batch(self, conn: Conn, batch: list[Row], source_id: str) -> None:
+        """Send same-type rows as one pipelined executemany; Supabase is a round trip away, so per-row
+        statements cap a load at about 40 rows a second. If any row fails, redo the batch row by row
+        so only that row is lost."""
+        statements = []
+        for row in batch:
             try:
-                with conn.transaction():  # savepoint: one bad row does not abort the file
-                    self.stats.count(self._load_one(conn, resolver, row, source_record_id))
+                statements.append((row, self._statement(row, source_id)))  # resolves operators outside the savepoint
             except Exception as error:  # noqa: BLE001
                 self.stats.fail(f"{type(row).__name__}: {error}")
+        if not statements:
+            return
+        query = statements[0][1][0]
+        try:
+            with conn.transaction(), conn.cursor() as cur:
+                cur.executemany(query, [params for _, (_, params) in statements], returning=True)
+                results = []
+                while True:
+                    found = cur.fetchone()
+                    results.append("skipped" if found is None else "inserted" if found["inserted"] else "updated")
+                    if not cur.nextset():
+                        break
+        except Exception:  # noqa: BLE001
+            for row, (one_query, params) in statements:
+                try:
+                    with conn.transaction():
+                        self.stats.count(upsert(conn, one_query, params))
+                except Exception as error:  # noqa: BLE001
+                    self.stats.fail(f"{type(row).__name__}: {error}")
+            return
+        for result in results:
+            self.stats.count(result)
 
-    def _load_one(self, conn: Conn, resolver: OperatorResolver, row: Row, source_id: str) -> str:
+    def _statement(self, row: Row, source_id: str) -> tuple[str, dict[str, Any]]:
+        """One upsert per row, each returning `inserted` (or no row when nothing changed)."""
+        resolver = self.ctx.resolver
+        assert resolver is not None
         if isinstance(row, PermitRecord):
-            operator_id = resolver.resolve(row.operator_name, "tx_rrc_p5", row.operator_number or None)
-            fips = "48" + row.county_code
-            location = f"SRID=4326;POINT({row.lng} {row.lat})" if row.lat is not None else None
-            return upsert(
-                conn,
-                """INSERT INTO permits (state_code, permit_number, api10, operator_id, county_fips, basin_slug, well_name,
-                     filed_date, approved_date, permit_type, proposed_depth_ft, location, source_record_id)
-                   VALUES ('TX', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::geometry, %s)
-                   ON CONFLICT (state_code, permit_number) DO UPDATE SET api10 = COALESCE(EXCLUDED.api10, permits.api10),
-                     operator_id = EXCLUDED.operator_id, approved_date = EXCLUDED.approved_date, permit_type = EXCLUDED.permit_type,
-                     proposed_depth_ft = EXCLUDED.proposed_depth_ft, location = COALESCE(EXCLUDED.location, permits.location),
-                     source_record_id = EXCLUDED.source_record_id
-                   WHERE (permits.approved_date, permits.permit_type, permits.proposed_depth_ft, permits.operator_id)
-                     IS DISTINCT FROM (EXCLUDED.approved_date, EXCLUDED.permit_type, EXCLUDED.proposed_depth_ft, EXCLUDED.operator_id)
-                     OR (permits.location IS NULL AND EXCLUDED.location IS NOT NULL)
-                   RETURNING (xmax = 0) AS inserted""",
-                (row.permit_number, row.api10, operator_id, fips, self.basin_by_code.get(row.county_code),
-                 f"{display_name(row.lease_name)} {row.well_number}".strip(), row.received, row.issued,
-                 row.application_type, row.total_depth_ft, location, source_id),
-            )
+            return PERMIT_SQL, {
+                "permit": row.permit_number, "api10": row.api10,
+                "operator": resolver.resolve(row.operator_name, "tx_rrc_p5", row.operator_number or None),
+                "fips": "48" + row.county_code, "basin": self.basin_by_code.get(row.county_code),
+                "name": f"{display_name(row.lease_name)} {row.well_number}".strip(), "filed": row.received,
+                "approved": row.issued, "type": row.application_type, "depth": row.total_depth_ft,
+                "location": f"SRID=4326;POINT({row.lng} {row.lat})" if row.lat is not None else None, "source": source_id,
+            }
         if isinstance(row, WellPoint):
-            return upsert(
-                conn,
-                """INSERT INTO wells (api10, api14, state_code, county_fips, basin_slug, status, well_type, surface, source_record_id)
-                   VALUES (%s, %s, 'TX', %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s)
-                   ON CONFLICT (api10) DO UPDATE SET status = EXCLUDED.status, well_type = EXCLUDED.well_type,
-                     surface = EXCLUDED.surface, api14 = COALESCE(EXCLUDED.api14, wells.api14), source_record_id = EXCLUDED.source_record_id
-                   WHERE (wells.status, wells.well_type) IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.well_type)
-                     OR wells.surface IS NULL OR NOT ST_Equals(wells.surface, EXCLUDED.surface)
-                   RETURNING (xmax = 0) AS inserted""",
-                (row.api10, row.api14, "48" + row.county_code, self.basin_by_code.get(row.county_code),
-                 row.status, row.well_type, row.lng, row.lat, source_id),
-            )
+            return WELL_SQL, {
+                "api10": row.api10, "api14": row.api14, "fips": "48" + row.county_code,
+                "basin": self.basin_by_code.get(row.county_code), "status": row.status, "type": row.well_type,
+                "lng": row.lng, "lat": row.lat, "source": source_id,
+            }
         if isinstance(row, WellLine):
             wkt = "LINESTRING(" + ", ".join(f"{x} {y}" for x, y in row.coords) + ")"
-            # Layer lines are NAD27; transform so they sit on NAD83 surface points.
-            # LATERAL is a reserved word in Postgres, so the column name must be quoted.
-            return upsert(
-                conn,
-                """UPDATE wells SET "lateral" = ST_Transform(ST_SetSRID(ST_GeomFromText(%s), 4267), 4326), orientation = %s
-                   WHERE api10 = %s AND ("lateral" IS NULL OR orientation::text <> %s)
-                   RETURNING false AS inserted""",
-                (wkt, row.orientation, row.api10, row.orientation),
-            )
+            return LATERAL_SQL, {"wkt": wkt, "orientation": row.orientation, "api10": row.api10}
         if isinstance(row, tuple):
             api10, key = row
-            oil_gas, district, lease_no = key.split("-")
-            lease = conn.execute(
-                """INSERT INTO leases (state_code, state_lease_id, district) VALUES ('TX', %s, %s)
-                   ON CONFLICT (state_code, state_lease_id) DO UPDATE SET district = EXCLUDED.district
-                   RETURNING id::text AS id""",
-                (key, district),
-            ).fetchone()
-            assert lease is not None
-            result = conn.execute("UPDATE wells SET lease_id = %s WHERE api10 = %s AND lease_id IS DISTINCT FROM %s::uuid",
-                                  (lease["id"], api10, lease["id"]))
-            del oil_gas, lease_no
-            return "updated" if result.rowcount else "skipped"
-        operator_id = resolver.resolve(row.operator_name, "tx_rrc_p5", row.operator_number or None)
-        lease = conn.execute(
-            """UPDATE leases SET name = %s, operator_id = %s WHERE state_code = 'TX' AND state_lease_id = %s
-               RETURNING id::text AS id""",
-            (display_name(row.lease_name), operator_id, row.lease_key),
-        ).fetchone()
-        return upsert(
-            conn,
-            """INSERT INTO production_monthly (entity_type, entity_key, lease_id, month, oil_bbl, gas_mcf, source_record_id)
-               VALUES ('lease', %s, %s, %s, %s, %s, %s)
-               ON CONFLICT (entity_type, entity_key, month) DO UPDATE SET oil_bbl = EXCLUDED.oil_bbl, gas_mcf = EXCLUDED.gas_mcf,
-                 source_record_id = EXCLUDED.source_record_id
-               WHERE (production_monthly.oil_bbl, production_monthly.gas_mcf) IS DISTINCT FROM (EXCLUDED.oil_bbl, EXCLUDED.gas_mcf)
-               RETURNING (xmax = 0) AS inserted""",
-            ("TX-" + row.lease_key, lease["id"] if lease else None, row.month, row.oil_bbl, row.gas_mcf, source_id),
-        )
+            return WELL_LEASE_SQL, {"key": key, "district": key.split("-")[1], "api10": api10}
+        return PRODUCTION_SQL, {
+            "key": row.lease_key, "name": display_name(row.lease_name),
+            "operator": resolver.resolve(row.operator_name, "tx_rrc_p5", row.operator_number or None),
+            "entity": "TX-" + row.lease_key, "month": row.month, "oil": row.oil_bbl, "gas": row.gas_mcf, "source": source_id,
+        }
 
     def next_cursor(self, cursor: dict[str, str], raws: list[RawFile]) -> dict[str, str]:
         today = date.today()
