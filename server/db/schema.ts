@@ -69,6 +69,14 @@ export const memberships = pgTable(
   (t) => [uniqueIndex("memberships_org_user_uq").on(t.orgId, t.userId), index("memberships_user_idx").on(t.userId)],
 );
 
+/** Failed PIN sign-ins per client IP, for lockout. Only the server (owner role) touches it. */
+export const pinAttempts = pgTable("pin_attempts", {
+  ip: text("ip").primaryKey(),
+  failures: integer("failures").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  ...stamps(),
+});
+
 /* ---------- lineage & observability ---------- */
 
 export const ingestionRuns = pgTable(

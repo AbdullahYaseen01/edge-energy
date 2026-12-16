@@ -62,8 +62,15 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
     load_dotenv(ROOT.parent / ".env.local")
     load_dotenv(ROOT.parent / ".env")
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    raw["database_url"] = os.environ.get("DATABASE_URL_DIRECT") or os.environ.get("DATABASE_URL")
+    raw["database_url"] = (
+        os.environ.get("DATABASE_URL_DIRECT")
+        or os.environ.get("POSTGRES_URL_NON_POOLING")  # Vercel Supabase integration
+        or os.environ.get("DATABASE_URL")
+    )
     raw["eia_api_key"] = os.environ.get("EIA_API_KEY")
+    # Secrets piped in from shells can carry a trailing newline.
+    for key in ("database_url", "eia_api_key"):
+        raw[key] = raw[key].strip() if raw[key] else None
     if os.environ.get("INGESTION_DATA_DIR"):
         raw["data_dir"] = Path(os.environ["INGESTION_DATA_DIR"])
     if os.environ.get("INGESTION_USER_AGENT"):

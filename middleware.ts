@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+const PUBLIC_PATHS = ["/login", "/auth/pin"];
 
 export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -23,7 +23,9 @@ export async function middleware(request: NextRequest) {
 
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  if (data.user || PUBLIC_PATHS.some((prefix) => path.startsWith(prefix))) return response;
+  // app_metadata is writable only with the service role, so a self-registered account never has a desk role.
+  const member = Boolean(data.user?.app_metadata?.desk_role);
+  if (member || PUBLIC_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return response;
 
   if (path.startsWith("/api/")) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const login = request.nextUrl.clone();

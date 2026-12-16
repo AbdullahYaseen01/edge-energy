@@ -53,13 +53,17 @@ Open http://localhost:3000.
 
 1. Create a Supabase project. PostGIS is enabled by the first migration.
 2. Put the pooled connection string (port 6543) in `DATABASE_URL` and the direct one (port 5432) in `DATABASE_URL_DIRECT`.
-3. Run the migrations: `npm run db:migrate`. They create every table, the GIST and lookup indexes, Row Level Security policies, the `county_activity_weekly` materialized view, the MVT tile function, the default org, and a trigger that adds new Supabase users to it. The first user becomes admin and later users become viewers.
+3. Run the migrations: `npm run db:migrate`. They create every table, the GIST and lookup indexes, Row Level Security policies, the `county_activity_weekly` materialized view, the MVT tile function, and the default org.
+
+The production project uses the Vercel Supabase integration, which names the variables `POSTGRES_URL` and `POSTGRES_URL_NON_POOLING`. The app, migrations, and ingestion read those when `DATABASE_URL`/`DATABASE_URL_DIRECT` are unset. `vercel env pull .env.local` gets them locally.
 
 After changing `server/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
 
 ### Auth
 
-Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. In Supabase Auth, enable Email (password and magic link) and add `<site>/auth/callback` to the redirect URLs. Middleware sends signed-out visitors to `/login` and returns 401 from `/api/*`.
+Sign-in is a PIN. `POST /auth/pin` checks `LOGIN_PIN`, then signs the browser in to Supabase as the account in `PIN_LOGIN_EMAIL`/`PIN_LOGIN_PASSWORD`, so every request still carries a normal Supabase session. Five wrong PINs from one IP lock that IP for 15 minutes (`pin_attempts`). There is no email or signup form.
+
+Middleware sends signed-out visitors to `/login` and returns 401 from `/api/*`. It only admits accounts whose `app_metadata.desk_role` is set, which only the service role can write. An account created through Supabase's public signup API therefore gets nothing, and has no membership for RLS either. To add a person, create their user with the service role, set `desk_role`, and insert a `memberships` row.
 
 | Role | Can |
 | --- | --- |

@@ -28,16 +28,15 @@ export async function getSession(): Promise<Session | null> {
   const supabase = await createSupabaseServerClient();
   const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
   if (!data.user) return null;
-  let role: Role = "viewer";
-  if (realDataEnabled()) {
-    const [row] = await getDb()
-      .select({ role: memberships.role })
-      .from(memberships)
-      .where(and(eq(memberships.userId, data.user.id), eq(memberships.orgId, DEFAULT_ORG_ID)))
-      .limit(1);
-    if (row) role = row.role;
-  }
-  return { userId: data.user.id, email: data.user.email ?? null, role };
+  if (!realDataEnabled()) return null;
+  const [row] = await getDb()
+    .select({ role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.userId, data.user.id), eq(memberships.orgId, DEFAULT_ORG_ID)))
+    .limit(1);
+  // A signed-in account with no membership (for example, one created through the public signup API) gets nothing.
+  if (!row) return null;
+  return { userId: data.user.id, email: data.user.email ?? null, role: row.role };
 }
 
 export class HttpError extends Error {

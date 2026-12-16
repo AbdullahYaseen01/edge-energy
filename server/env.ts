@@ -19,7 +19,9 @@ const schema = z.object({
 export type ServerEnv = z.infer<typeof schema>;
 
 export function readEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
-  const cleaned = Object.fromEntries(Object.entries(source).map(([key, value]) => [key, value === "" ? undefined : value]));
+  const cleaned: Record<string, string | undefined> = Object.fromEntries(Object.entries(source).map(([key, value]) => [key, value === "" ? undefined : value]));
+  // The Vercel Supabase integration names the pooled URL POSTGRES_URL.
+  cleaned.DATABASE_URL ??= cleaned.POSTGRES_URL;
   return schema.parse(cleaned);
 }
 
