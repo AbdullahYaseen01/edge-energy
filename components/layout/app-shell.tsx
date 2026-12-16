@@ -107,6 +107,8 @@ export function AppShell({ shell, children }: { shell: ShellData; children: Reac
     return () => window.removeEventListener("keydown", onKey);
   }, [setPaletteOpen]);
 
+  if (pathname.startsWith("/login")) return <>{children}</>;
+
   return (
     <div className="flex min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Skip to content</a>

@@ -8,6 +8,6 @@ const MapExperience = dynamic(() => import("./map-experience").then((mod) => mod
   loading: () => <div className="skeleton h-[calc(100dvh-var(--shell-offset))]" />,
 });
 
-export function MapLoader(props: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string }) {
+export function MapLoader(props: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string; live?: boolean }) {
   return <MapExperience {...props} />;
 }

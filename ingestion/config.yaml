@@ -1,0 +1,74 @@
+# Geographic scope and source settings. Add a county or parish here to widen ingestion;
+# no code change is needed. FIPS codes are 5 digits (state + county).
+scope:
+  counties:
+    # Haynesville, Louisiana parishes
+    - { fips: "22017", name: Caddo, state: LA, kind: parish, basin: haynesville }
+    - { fips: "22031", name: DeSoto, state: LA, kind: parish, basin: haynesville }
+    - { fips: "22015", name: Bossier, state: LA, kind: parish, basin: haynesville }
+    - { fips: "22081", name: Red River, state: LA, kind: parish, basin: haynesville }
+    - { fips: "22085", name: Sabine, state: LA, kind: parish, basin: haynesville }
+    - { fips: "22069", name: Natchitoches, state: LA, kind: parish, basin: haynesville }
+    - { fips: "22013", name: Bienville, state: LA, kind: parish, basin: haynesville }
+    # Haynesville, East Texas
+    - { fips: "48365", name: Panola, state: TX, kind: county, basin: haynesville }
+    - { fips: "48203", name: Harrison, state: TX, kind: county, basin: haynesville }
+    - { fips: "48419", name: Shelby, state: TX, kind: county, basin: haynesville }
+    - { fips: "48403", name: Sabine, state: TX, kind: county, basin: haynesville }
+    # Permian
+    - { fips: "48329", name: Midland, state: TX, kind: county, basin: permian }
+    - { fips: "48317", name: Martin, state: TX, kind: county, basin: permian }
+    - { fips: "48227", name: Howard, state: TX, kind: county, basin: permian }
+    - { fips: "48389", name: Reeves, state: TX, kind: county, basin: permian }
+    - { fips: "48301", name: Loving, state: TX, kind: county, basin: permian }
+    - { fips: "48475", name: Ward, state: TX, kind: county, basin: permian }
+    - { fips: "48173", name: Glasscock, state: TX, kind: county, basin: permian }
+    - { fips: "48383", name: Reagan, state: TX, kind: county, basin: permian }
+    # Eagle Ford
+    - { fips: "48255", name: Karnes, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48123", name: DeWitt, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48177", name: Gonzales, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48283", name: La Salle, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48311", name: McMullen, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48479", name: Webb, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48127", name: Dimmit, state: TX, kind: county, basin: eagle-ford }
+    - { fips: "48297", name: Live Oak, state: TX, kind: county, basin: eagle-ford }
+    # Barnett
+    - { fips: "48439", name: Tarrant, state: TX, kind: county, basin: barnett }
+    - { fips: "48497", name: Wise, state: TX, kind: county, basin: barnett }
+    - { fips: "48121", name: Denton, state: TX, kind: county, basin: barnett }
+    - { fips: "48251", name: Johnson, state: TX, kind: county, basin: barnett }
+    - { fips: "48367", name: Parker, state: TX, kind: county, basin: barnett }
+
+  basins:
+    # slug -> EIA sedimentary basin name and shale play names (EIA ArcGIS layers)
+    haynesville: { eia_basin: "TX-LA-MS SALT", plays: ["Haynesville-Bossier"] }
+    permian: { eia_basin: "PERMIAN", plays: ["Wolfcamp", "Wolfcamp - Midland", "Spraberry", "Bone Spring", "Delaware"] }
+    eagle-ford: { eia_basin: "WESTERN GULF", plays: ["Eagle Ford"] }
+    barnett: { eia_basin: "FORT WORTH", plays: ["Barnett"] }
+
+sources:
+  eia:
+    backfill_start: "2021-01-01"
+    revision_days: 14
+    min_interval_seconds: 1.0
+  tx_rrc:
+    min_interval_seconds: 5.0
+    # GoAnywhere share links from https://www.rrc.texas.gov/resource-center/research/data-sets-available-for-download/
+    # RRC re-issues these when it republishes; update them here, not in code.
+    permits_daily_url: "https://mft.rrc.texas.gov/link/5f07cc72-2e79-4df8-ade1-9aeb792e03fc"
+    well_layers_url: "https://mft.rrc.texas.gov/link/d551fb20-442e-4b67-84fa-ac3f23ecabb4"
+    pdq_dump_url: "https://mft.rrc.texas.gov/link/1f5ddb8d-329a-4459-b7f8-177b4f5ee60d"
+    # Production months to re-read on incremental runs, since operators amend reports.
+    revision_months: 6
+    backfill_start_month: "201901"
+  boundaries:
+    tiger_counties_url: "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query"
+    eia_basins_url: "https://services7.arcgis.com/FGr1D95XCGALKXqM/arcgis/rest/services/SedimentaryBasins_US_EIA/FeatureServer/109/query"
+    eia_plays_url: "https://services7.arcgis.com/FGr1D95XCGALKXqM/arcgis/rest/services/TightOil_ShaleGas_Plays_Lower48_EIA/FeatureServer/0/query"
+
+schedule:
+  # cron fields for APScheduler (America/Chicago)
+  eia: { hour: "7", minute: "15" }
+  tx_rrc: { hour: "3", minute: "30" }
+  boundaries: { day_of_week: "sun", hour: "2", minute: "0" }

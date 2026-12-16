@@ -9,5 +9,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const basin = parseBasin(params.basin);
   const api = typeof params.api === "string" ? params.api : undefined;
   const data = await getMapData(basin);
-  return <MapLoader opportunities={data.opportunities} wells={data.wells} basin={basin} highlightApi={api} />;
+  return <MapLoader opportunities={data.opportunities} wells={data.wells} basin={basin} highlightApi={api} live={data.live} />;
 }

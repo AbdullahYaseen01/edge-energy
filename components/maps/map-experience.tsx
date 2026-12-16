@@ -1,7 +1,7 @@
 "use client";
 
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
-import { PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import { GeoJsonLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { useEffect, useMemo, useRef, useState } from "react";
 import MapView, { NavigationControl, ScaleControl, useControl, type MapRef } from "react-map-gl/maplibre";
@@ -14,6 +14,7 @@ import { basemapStyle, type BasemapId } from "@/lib/map/styles";
 import { WELL_STATUS_META } from "@/lib/constants";
 import { formatAcres, formatMoney, formatPct } from "@/lib/format";
 import type { BasinId, OpportunitySummary, Well, WellStatus } from "@/types";
+import { useLiveLayers, type Bbox } from "./use-live-layers";
 
 const WELL_COLOR: Record<WellStatus, [number, number, number]> = {
   producing: [45, 212, 191],
@@ -21,8 +22,10 @@ const WELL_COLOR: Record<WellStatus, [number, number, number]> = {
   duc: [56, 189, 248],
   drilling: [245, 165, 36],
   plugged: [251, 113, 133],
+  "shut-in": [148, 163, 184],
+  unknown: [100, 116, 139],
 };
-const GLYPH: Record<WellStatus, string> = { producing: "●", permitted: "◆", duc: "■", drilling: "▲", plugged: "×" };
+const GLYPH: Record<WellStatus, string> = { producing: "●", permitted: "◆", duc: "■", drilling: "▲", plugged: "×", "shut-in": "○", unknown: "·" };
 
 function DeckOverlay(props: ConstructorParameters<typeof MapboxOverlay>[0]) {
   const overlay = useControl<MapboxOverlay>(() => new MapboxOverlay({ interleaved: true }));
@@ -30,8 +33,21 @@ function DeckOverlay(props: ConstructorParameters<typeof MapboxOverlay>[0]) {
   return null;
 }
 
-export function MapExperience({ opportunities, wells, basin, highlightApi }: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string }) {
+export function MapExperience({ opportunities, wells: mockWells, basin, highlightApi, live = false }: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string; live?: boolean }) {
   const mapRef = useRef<MapRef>(null);
+  const [bbox, setBbox] = useState<Bbox | null>(null);
+  const { wells: liveWells, points, outlines } = useLiveLayers(live, bbox);
+  const wells = live ? liveWells : mockWells;
+  const [pulse, setPulse] = useState(0);
+  const syncBbox = () => {
+    const bounds = mapRef.current?.getBounds();
+    if (bounds) setBbox([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
+  };
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => setPulse((value) => (value + 1) % 30), 60);
+    return () => window.clearInterval(timer);
+  }, [live]);
   const initial = viewForBasin(basin);
   const [view, setView] = useState({ longitude: initial.longitude, latitude: initial.latitude, zoom: initial.zoom });
   const [basemap, setBasemap] = useState<BasemapId>("dark");
@@ -66,14 +82,18 @@ export function MapExperience({ opportunities, wells, basin, highlightApi }: { o
   }, [opportunities, view.longitude, view.latitude, view.zoom]);
 
   const inside = closed && polygon.length > 2 ? opportunities.filter((opportunity) => pointInPolygon(opportunity.lng, opportunity.lat, polygon)) : [];
+  const fresh = permitWells.filter((well) => Date.parse(well.permitDate!) >= Date.now() - 30 * 86400000);
   const deckLayers = [
-    layersOn.basins && new PolygonLayer({ id: "basins", data: (Object.keys(BASIN_POLYGONS) as BasinId[]).map((id) => ({ polygon: BASIN_POLYGONS[id] })), getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: true, stroked: true, getFillColor: [245, 165, 36, 18], getLineColor: [245, 165, 36, 120], lineWidthMinPixels: 1, opacity }),
-    layersOn.counties && new PolygonLayer({ id: "counties", data: [...new Map(opportunities.map((item) => [`${item.state}-${item.county}`, item])).values()].map((item) => ({ polygon: countyPolygon(item.county, item.state) })).filter((item) => item.polygon.length > 0), getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: true, stroked: true, getFillColor: [56, 189, 248, 18], getLineColor: [56, 189, 248, 90], lineWidthMinPixels: 1, opacity }),
+    live && layersOn.basins && outlines && new GeoJsonLayer({ id: "basins-live", data: outlines.basins as never, filled: true, stroked: true, getFillColor: [245, 165, 36, 18], getLineColor: [245, 165, 36, 120], lineWidthMinPixels: 1, opacity }),
+    live && layersOn.counties && outlines && new GeoJsonLayer({ id: "counties-live", data: outlines.counties as never, filled: true, stroked: true, getFillColor: [56, 189, 248, 14], getLineColor: [56, 189, 248, 110], lineWidthMinPixels: 1, opacity }),
+    !live && layersOn.basins && new PolygonLayer({ id: "basins", data: (Object.keys(BASIN_POLYGONS) as BasinId[]).map((id) => ({ polygon: BASIN_POLYGONS[id] })), getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: true, stroked: true, getFillColor: [245, 165, 36, 18], getLineColor: [245, 165, 36, 120], lineWidthMinPixels: 1, opacity }),
+    !live && layersOn.counties && new PolygonLayer({ id: "counties", data: [...new Map(opportunities.map((item) => [`${item.state}-${item.county}`, item])).values()].map((item) => ({ polygon: countyPolygon(item.county, item.state) })).filter((item) => item.polygon.length > 0), getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: true, stroked: true, getFillColor: [56, 189, 248, 18], getLineColor: [56, 189, 248, 90], lineWidthMinPixels: 1, opacity }),
     layersOn.sections && view.zoom > 8 && new PolygonLayer({ id: "sections", data: sectionGrid(view.longitude - 0.4, view.latitude - 0.25, view.longitude + 0.4, view.latitude + 0.25).map((polygon) => ({ polygon })), getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: false, stroked: true, getLineColor: [255, 255, 255, 40], lineWidthMinPixels: 1 }),
     layersOn.heat && new HeatmapLayer({ id: "heat", data: permitWells, getPosition: (well: Well) => [well.lng, well.lat], getWeight: 1, radiusPixels: 40 }),
     layersOn.laterals && new PathLayer<Well>({ id: "laterals", data: wells.filter((well) => well.lateral.length > 1), getPath: (well) => well.lateral, getColor: (well) => [...WELL_COLOR[well.status], 180], getWidth: 2, widthMinPixels: 1.5 }),
     layersOn.wells && new ScatterplotLayer<Well>({ id: "wells", data: wells.filter((well) => well.status !== "permitted"), getPosition: (well) => [well.lng, well.lat], getFillColor: (well) => WELL_COLOR[well.status], getRadius: 180, radiusMinPixels: 4, radiusMaxPixels: 9, pickable: true, opacity, onHover: () => undefined }),
     layersOn.wells && new TextLayer<Well>({ id: "glyphs", data: wells.filter((well) => well.status !== "permitted"), getPosition: (well) => [well.lng, well.lat], getText: (well) => GLYPH[well.status], getSize: 12, getColor: [11, 15, 23], fontFamily: "Inter, sans-serif" }),
+    live && layersOn.permits && fresh.length > 0 && new ScatterplotLayer<Well>({ id: "permit-pulse", data: fresh, getPosition: (well) => [well.lng, well.lat], getLineColor: [167, 139, 250, Math.round(220 * (1 - pulse / 30))], stroked: true, filled: false, getRadius: 420 + pulse * 40, radiusMinPixels: 8 + pulse / 2, lineWidthMinPixels: 2, updateTriggers: { getLineColor: pulse, getRadius: pulse } }),
     layersOn.permits && new ScatterplotLayer<Well>({ id: "permits", data: permitWells, getPosition: (well) => [well.lng, well.lat], getLineColor: [167, 139, 250], stroked: true, filled: false, getRadius: 420, radiusMinPixels: 8, lineWidthMinPixels: 2, pickable: true, opacity }),
     layersOn.opportunities && new ScatterplotLayer<(typeof clusters)[number]>({ id: "opps", data: clusters, getPosition: (feature) => feature.geometry.coordinates as [number, number], getFillColor: (feature) => isCluster(feature.properties) ? [245, 165, 36] : scoreColor(pointScore(feature.properties)), getRadius: (feature) => isCluster(feature.properties) ? 700 : 260, radiusMinPixels: 6, radiusMaxPixels: 18, pickable: true, opacity }),
     polygon.length > 0 && new PolygonLayer({ id: "lasso", data: [{ polygon: closed ? polygon : polygon }], getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: true, stroked: true, getFillColor: [249, 115, 22, 40], getLineColor: [249, 115, 22, 220], lineWidthMinPixels: 2 }),
@@ -86,6 +106,8 @@ export function MapExperience({ opportunities, wells, basin, highlightApi }: { o
         initialViewState={initial}
         mapStyle={basemapStyle(basemap)}
         onMove={(event) => setView({ longitude: event.viewState.longitude, latitude: event.viewState.latitude, zoom: event.viewState.zoom })}
+        onLoad={syncBbox}
+        onMoveEnd={syncBbox}
         onClick={(event) => {
           if (!drawing) return;
           const next = [...polygon, [event.lngLat.lng, event.lngLat.lat] as [number, number]];
@@ -125,7 +147,19 @@ export function MapExperience({ opportunities, wells, basin, highlightApi }: { o
           <Button size="sm" variant={drawing ? "default" : "outline"} onClick={() => { setDrawing((value) => !value); setClosed(false); if (drawing) setPolygon([]); }}>{drawing ? "Cancel draw" : "Select area"}</Button>
           {drawing ? <Button size="sm" variant="outline" onClick={() => setClosed(true)}>Close shape</Button> : null}
         </div>
-        <p className="text-[11px] text-muted-foreground">County areas are schematic extents for orientation. Swap in surveyed boundaries later without changing this screen.</p>
+        {live ? (
+          <p className="text-[11px] text-muted-foreground" aria-live="polite">
+            {points.isError
+              ? <span className="text-risk">Couldn't load wells for this view. <button type="button" className="underline" onClick={() => points.refetch()}>Retry</button></span>
+              : points.isFetching
+                ? "Loading wells for this view…"
+                : wells.length === 0
+                  ? "No wells or permits in this view yet. Pan to a configured county or run ingestion."
+                  : `${wells.length.toLocaleString("en-US")} wells and permits in view. RRC well layers, Census TIGER counties, EIA basins. Opportunities are sample data.`}
+          </p>
+        ) : (
+          <p className="text-[11px] text-muted-foreground">County areas are schematic extents for orientation. Swap in surveyed boundaries later without changing this screen.</p>
+        )}
       </div>
 
       <div className="glass-panel absolute bottom-4 left-4 flex flex-wrap gap-3 px-3 py-2 text-[11px]">

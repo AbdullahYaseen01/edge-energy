@@ -1,58 +1,150 @@
 # EDGE Energy
 
-Acquisition desk for mineral, royalty, overriding royalty, and working interests. Week 1 is the front end only: realistic mock data, no auth, and no live APIs.
+Acquisition desk for mineral, royalty, overriding royalty, and working interests. Week 2 adds a Postgres/PostGIS database on Supabase, Supabase Auth, a typed API, and a Python ingestion service for public Texas and federal data.
+
+**With no environment variables set, the desk still runs exactly as in Week 1**: mock data, auth off. Set `DATABASE_URL` to switch the Map, Market Intelligence, Data Sources, and parts of the Command Center to real data. Set the Supabase URL and anon key to turn on sign-in.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Public sources
+    EIA[EIA API v2]
+    RRC[Texas RRC bulk files]
+    TIGER[Census TIGERweb]
+    ATLAS[EIA basins and plays]
+    SONRIS[Louisiana SONRIS<br/>blocked]
+  end
+  subgraph ingestion [Python ingestion]
+    C[Connectors<br/>fetch, parse, normalize, load]
+    R[Runner<br/>one transaction per run<br/>quality checks]
+    S[APScheduler / CLI]
+  end
+  subgraph Supabase
+    DB[(Postgres + PostGIS<br/>RLS, lineage, runs)]
+    AUTH[Supabase Auth]
+  end
+  subgraph Next.js
+    MW[Middleware<br/>session check]
+    API[Route handlers<br/>zod in and out]
+    SVC[server/services]
+    LD[lib/data<br/>real or mock]
+    UI[Pages and components]
+  end
+  EIA & RRC & TIGER & ATLAS --> C
+  SONRIS -. 403 .-> C
+  S --> R --> C --> DB
+  UI --> LD --> SVC --> DB
+  UI -- TanStack Query --> API --> SVC
+  MW --> AUTH
+```
 
 ## Setup
 
 ```bash
 npm install
+cp .env.example .env.local   # fill in what you have; blank is fine
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The desk starts in dark mode. Use the sun/moon control or Settings to switch.
+Open http://localhost:3000.
 
-Other checks:
+### Database
+
+1. Create a Supabase project. PostGIS is enabled by the first migration.
+2. Put the pooled connection string (port 6543) in `DATABASE_URL` and the direct one (port 5432) in `DATABASE_URL_DIRECT`.
+3. Run the migrations: `npm run db:migrate`. They create every table, the GIST and lookup indexes, Row Level Security policies, the `county_activity_weekly` materialized view, the MVT tile function, the default org, and a trigger that adds new Supabase users to it. The first user becomes admin and later users become viewers.
+
+After changing `server/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
+
+### Auth
+
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. In Supabase Auth, enable Email (password and magic link) and add `<site>/auth/callback` to the redirect URLs. Middleware sends signed-out visitors to `/login` and returns 401 from `/api/*`.
+
+| Role | Can |
+| --- | --- |
+| admin | Everything, including writes to org data |
+| analyst | Read; comment arrives in Week 3 |
+| viewer | Read only |
+
+Roles live in `memberships`. The API checks them in `server/api/handler.ts`, and RLS enforces the same rules for any client that talks to Supabase directly.
+
+## Ingestion
+
+Python 3.11+.
 
 ```bash
-npm run typecheck
-npm run lint
-npm run check:mock
+uv venv .venv && uv pip install --python .venv -e ".[dev]"   # or: python -m venv .venv && pip install -e ".[dev]"
+.venv\Scripts\activate                                       # source .venv/bin/activate on macOS/Linux
+
+python -m ingestion seed                      # small real sample from the test fixtures, no network
+python -m ingestion run boundaries --backfill # counties, basins, plays
+python -m ingestion run eia --backfill        # needs EIA_API_KEY
+python -m ingestion run tx_rrc --backfill
+python -m ingestion run all --incremental
+python -m ingestion status
+python -m ingestion schedule                  # APScheduler loop, times in config.yaml
 ```
 
-`check:mock` rebuilds the seeded book and confirms offer, value, PV10, and IRR still agree.
+Each run writes a row to `ingestion_runs` with counts, errors, and quality checks: row-count deltas, null rates, coordinates outside TX/LA, and duplicate API numbers. Data loads in one transaction, so a failed run leaves the database unchanged. Re-runs upsert on natural keys and skip files whose hash was already loaded.
+
+The geographic scope (counties, parishes, basin and play names) is in `ingestion/config.yaml`. Add a county there and the next run picks it up.
+
+Sources, access methods, and limits: [DATA_SOURCES.md](DATA_SOURCES.md).
+
+### Add a connector or basin
+
+1. Create `ingestion/connectors/<name>/connector.py` with a `BaseConnector` subclass. Implement `fetch` (return `RawFile`s), `parse` (pydantic or dataclass records), `normalize` (canonical rows, using `ingestion/normalize.py` for API numbers, operator names, dates, and statuses), and `load` (upserts with `RETURNING (xmax = 0) AS inserted`). Optionally add `next_cursor` and `quality_checks`.
+2. Register it in `ingestion/connectors/__init__.py` and give it a schedule in `config.yaml`.
+3. Add parser tests with a small fixture under `ingestion/tests/fixtures/`.
+4. For a new basin: add it to `scope.basins` and its counties to `scope.counties` in `config.yaml`, then add the slug to `BasinId` in `types/index.ts` and `BASIN_META` in `lib/constants.ts`.
+
+Operators are matched by regulatory ID, then by normalized name, then by fuzzy match (rapidfuzz). A score of 95 or more merges the name as an alias. A score from 85 to 95 creates a new operator and queues the pair in `entity_match_reviews` for a person to decide.
+
+## API
+
+All endpoints take zod-validated query strings, return JSON, and require a signed-in viewer. Without a database they return 503.
+
+| Endpoint | Notes |
+| --- | --- |
+| `GET /api/wells` | `basin`, `county` (FIPS), `operator`, `status` (repeatable), `spudFrom`/`spudTo`, `bbox`, `sort`, `order`, `page`, `pageSize` |
+| `GET /api/wells/[api]` | Detail with completions, permits, and production |
+| `GET /api/permits` | `days` = 30, 90, or 180, plus `basin`, `county`, `operator`, `bbox` |
+| `GET /api/operators`, `GET /api/operators/[id]` | Search, well counts, aliases, recent permits |
+| `GET /api/production/[entity]` | `well:<api10>` or `lease:<TX-G-06-123456>` |
+| `GET /api/market/activity` | Permits per week, county momentum, top operators |
+| `GET /api/prices` | `from`, `to`, `interval` = daily or monthly |
+| `GET /api/map/tiles/[z]/[x]/[y]` | Wells as Mapbox Vector Tiles (`ST_AsMVT`) |
+| `GET /api/map/geojson` | `layer` = wells, permits, laterals, counties, or basins, with `bbox` |
+| `GET /api/data-sources`, `GET /api/ingestion-runs` | Source health and run history |
+
+Handlers stay thin. Queries live in `server/services/`.
+
+## Checks
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run check:mock
+ruff check ingestion && mypy && python -m pytest
+TEST_DATABASE_URL=... python -m pytest ingestion/tests/test_idempotent_load.py   # re-run idempotency against a real database
+```
 
 ## Folder map
 
 | Path | Role |
 | --- | --- |
-| `app/` | Routes. Server pages call the data layer and pass props down. |
-| `components/ui/` | Radix-based primitives (button, dialog, tabs, tooltip, sheet, command). |
-| `components/` | Screens and shared pieces: `KpiCard`, `ScoreRing`, `ConfidenceBadge`, `DataTable`, charts, map. |
-| `lib/data/` | The only place UI-facing reads happen. Every function returns a Promise. |
-| `lib/valuation.ts` | Decline, NPV, IRR, payout. The studio and the mock book share it. |
-| `types/` | Entity types. |
-| `mock/` | Seeded generator. Not imported by client components. |
-| `hooks/` | Small client hooks, starting with `useMounted`. |
-| `store/` | Zustand for sidebar, density, pipeline moves, outreach edits, do-not-contact. |
-| `styles/tokens.css` | Color tokens for light and dark. |
+| `app/` | Routes and API route handlers |
+| `components/` | Screens and shared pieces. `SourceStamp` shows "Updated …" with the source on real-data widgets. |
+| `lib/data/` | The only place pages read data. Uses real services when a database is set, otherwise the mock book. |
+| `server/db/` | Drizzle schema and client |
+| `server/services/` | SQL and business logic behind the API and `lib/data` |
+| `server/api/` | zod schemas and the route wrapper |
+| `drizzle/` | Versioned SQL migrations |
+| `ingestion/` | Python connectors, runner, CLI, scheduler, tests |
+| `mock/` | Seeded generator for data that has no real source yet |
 
-## How the numbers stay honest
+## Mock data that remains
 
-One seeded world (seed `20261207`, as of 7 Dec 2026) builds about 250 opportunities, 600 wells, 180 owners, and 40 pipeline deals. Cash flow comes from an Arps decline. PV10, market value, offer, IRR, and payout are computed from that cash flow, then checked again by `npm run check:mock`.
-
-People, phones, and emails are fictional (`555` numbers, `@mail.test`). Counties, parishes, and basin locations are real geography.
-
-County polygons on the map are schematic extents so the layer reads at a glance. Replace them with surveyed GeoJSON in `lib/geo.ts` without rewriting the map screen. Basemap URLs live in `lib/map/styles.ts`.
-
-## Swap the mock data for APIs
-
-UI components do not import `mock/` or `lib/data` on the client. Server pages and `app/api/search` call `lib/data`.
-
-In Weeks 2–5, change the bodies in `lib/data/index.ts` to `fetch` the real service and return the same types from `types/`. Keep the function names (`getOpportunities`, `getOpportunity`, `getMapData`, `getPipeline`, and the rest). Pages and components stay put.
-
-Client mutations (pipeline drag, outreach approve, do-not-contact) live in `store/workspace-store.ts`. Point those actions at the same API when it exists.
-
-Search already goes through `GET /api/search`, which calls `searchGlobal`.
+Opportunities, owners, valuations, pipeline, outreach, and agents still come from the seeded world (seed `20261207`, as of 7 Dec 2026), behind `USE_MOCK_OPPORTUNITIES=true`. On the Command Center, those KPIs carry a **Sample** tag when real data is on. People, phones, and emails are fictional.
 
 ## Design tokens
 

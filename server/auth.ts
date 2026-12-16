@@ -1,0 +1,54 @@
+import "server-only";
+
+import { and, eq } from "drizzle-orm";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getDb } from "@/server/db/client";
+import { memberships } from "@/server/db/schema";
+import { authEnabled, realDataEnabled } from "@/server/env";
+
+export type Role = "admin" | "analyst" | "viewer";
+
+const RANK: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3 };
+
+export function roleAllows(role: Role, needed: Role) {
+  return RANK[role] >= RANK[needed];
+}
+
+export interface Session {
+  userId: string | null;
+  email: string | null;
+  role: Role;
+}
+
+export const DEFAULT_ORG_ID = "00000000-0000-0000-0000-000000000001";
+
+export async function getSession(): Promise<Session | null> {
+  // Without Supabase configured, the app runs as a local single-user desk.
+  if (!authEnabled()) return { userId: null, email: null, role: "admin" };
+  const supabase = await createSupabaseServerClient();
+  const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
+  if (!data.user) return null;
+  let role: Role = "viewer";
+  if (realDataEnabled()) {
+    const [row] = await getDb()
+      .select({ role: memberships.role })
+      .from(memberships)
+      .where(and(eq(memberships.userId, data.user.id), eq(memberships.orgId, DEFAULT_ORG_ID)))
+      .limit(1);
+    if (row) role = row.role;
+  }
+  return { userId: data.user.id, email: data.user.email ?? null, role };
+}
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function requireRole(needed: Role) {
+  const session = await getSession();
+  if (!session) throw new HttpError(401, "unauthorized");
+  if (!roleAllows(session.role, needed)) throw new HttpError(403, "forbidden");
+  return session;
+}

@@ -92,6 +92,8 @@ export const WELL_STATUS_META: Record<WellStatus, { label: string; color: string
   duc: { label: "Drilled, uncompleted", color: "#38bdf8" },
   plugged: { label: "Plugged", color: "#fb7185" },
   drilling: { label: "Drilling", color: "#f5a524" },
+  "shut-in": { label: "Shut in", color: "#94a3b8" },
+  unknown: { label: "Status not reported", color: "#64748b" },
 };
 
 export const RANGE_META: Record<DateRangeKey, { label: string; days: number }> = {

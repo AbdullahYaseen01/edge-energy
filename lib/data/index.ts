@@ -4,6 +4,9 @@ import { AS_OF, AS_OF_MS, BASIN_META, DEFAULT_BUY_BOX, QUALIFIED_SCORE, priorWin
 import { filterOpportunities } from "@/lib/filters";
 import { formatMoney, formatPct, formatShortPlace } from "@/lib/format";
 import { getWorld } from "@/mock";
+import { realDataEnabled } from "@/server/env";
+import * as real from "@/server/data/real";
+import { listDataSources } from "@/server/services/sources";
 import type {
   AgentInfo,
   AppNotification,
@@ -143,11 +146,17 @@ export async function getWells(basin: BasinId | "all" = "all") {
   return getWorld().wells.filter((well) => basin === "all" || well.basin === basin);
 }
 
+/**
+ * With a database, wells and permits load by viewport on the client (`live`), so the server sends none.
+ * Opportunities stay on the mock book until Weeks 3-4 (USE_MOCK_OPPORTUNITIES).
+ */
 export async function getMapData(basin: BasinId | "all" = "all") {
   const world = getWorld();
+  const live = realDataEnabled();
   return {
     opportunities: world.opportunities.filter((opportunity) => basin === "all" || opportunity.basin === basin).map(toSummary),
-    wells: world.wells.filter((well) => basin === "all" || well.basin === basin),
+    wells: live ? [] : world.wells.filter((well) => basin === "all" || well.basin === basin),
+    live,
   };
 }
 
@@ -164,10 +173,12 @@ export async function getAgents(): Promise<AgentInfo[]> {
 }
 
 export async function getDataSources(): Promise<DataSourceInfo[]> {
+  if (realDataEnabled()) return listDataSources();
   return getWorld().sources;
 }
 
 export async function getPrices(): Promise<PricePoint[]> {
+  if (realDataEnabled()) return real.realDailyPrices();
   return getWorld().dailyPrices;
 }
 
@@ -206,7 +217,34 @@ export async function getShellData() {
   };
 }
 
+/** Real permits, prices, and well KPIs over the mock opportunity book. Opportunity KPIs are marked Sample. */
 export async function getCommandCenter(query: GlobalQuery): Promise<CommandCenterData> {
+  const base = await mockCommandCenter(query);
+  if (!realDataEnabled()) return base;
+  const [permitSeries, prices, headline, permits, priceSource] = await Promise.all([
+    real.realPermitWeeks(16),
+    real.realDailyPrices(30),
+    real.realHeadline(),
+    real.provenance("tx_rrc"),
+    real.provenance("eia"),
+  ]);
+  const last = prices.at(-1);
+  const first = prices[0];
+  const realKpis: KpiMetric[] = [
+    { ...kpi("permits30", "New permits (30 days)", headline.permits30.toLocaleString("en-US"), headline.permits30, change(headline.permits30, headline.permitsPrior), "vs prior 30 days", permitSeries.slice(-12).map((week) => week.haynesville + week.permian + week.eagleFord + week.barnett), "high", "Drilling permits approved in the configured counties and parishes.", "/map"), provenance: permits },
+    { ...kpi("producing", "Producing wells", headline.producing.toLocaleString("en-US"), headline.producing, 0, "in scope", [], "high", "Wells whose latest regulatory status is producing.", "/map"), provenance: permits },
+    { ...kpi("wti", "WTI spot", last ? `$${last.wti.toFixed(2)}` : "—", last?.wti ?? 0, last && first ? change(last.wti, first.wti) : 0, "30-day change", prices.map((point) => point.wti), "high", `Henry Hub ${last ? `$${last.hh.toFixed(2)}` : "—"}/MMBtu on the same day.`, "/market"), provenance: priceSource },
+  ];
+  return {
+    ...base,
+    kpis: [...realKpis, ...base.kpis.map((metric) => ({ ...metric, sample: true }))],
+    permitSeries,
+    prices,
+    provenance: { permits, prices: priceSource },
+  };
+}
+
+async function mockCommandCenter(query: GlobalQuery): Promise<CommandCenterData> {
   const world = getWorld();
   const basin = query.basin;
   const start = rangeStartMs(query.range);
@@ -272,7 +310,46 @@ export async function getCommandCenter(query: GlobalQuery): Promise<CommandCente
   };
 }
 
+/** Real permits, operators, county production, and prices. Hotspot scores and values still come from the mock book. */
 export async function getMarket(basin: BasinId | "all" = "all"): Promise<MarketData> {
+  const base = await mockMarket(basin);
+  if (!realDataEnabled()) return base;
+  const world = getWorld();
+  const [permitMonthly, operators, countyPerformance, monthlyPrices, momentum, permits, prices] = await Promise.all([
+    real.realPermitMonths(12),
+    real.realOperators(basin),
+    real.realCountyPerformance(basin),
+    real.realMonthlyPrices(24),
+    real.realMomentum(basin),
+    real.provenance("tx_rrc"),
+    real.provenance("eia"),
+  ]);
+  const hotspots = momentum.slice(0, 8).map((row) => {
+    const related = world.opportunities.filter((item) => item.county === row.county && item.state === row.state);
+    return {
+      id: row.countyFips,
+      name: row.county ?? row.countyFips,
+      basin: row.basin as BasinId,
+      county: row.county ?? row.countyFips,
+      state: (row.state ?? "TX") as "TX" | "LA",
+      momentum: row.momentum,
+      permits90: row.permits90,
+      avgScore: Math.round(mean(related.map((item) => item.score))),
+      value: sum(related.filter((item) => item.score >= QUALIFIED_SCORE && isOpen(item)).map((item) => item.estimatedValue)),
+    };
+  });
+  return {
+    ...base,
+    permitMonthly,
+    operators,
+    countyPerformance,
+    monthlyPrices,
+    hotspots,
+    provenance: { permits, production: permits, prices },
+  };
+}
+
+async function mockMarket(basin: BasinId | "all" = "all"): Promise<MarketData> {
   const world = getWorld();
   const wells = world.wells.filter((well) => basin === "all" || well.basin === basin);
   const months = lastMonths(12);

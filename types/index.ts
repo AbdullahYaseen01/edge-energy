@@ -13,7 +13,14 @@ export type SellerSignal =
   | "elderly"
   | "out-of-state";
 
-export type WellStatus = "producing" | "permitted" | "duc" | "plugged" | "drilling";
+export type WellStatus = "producing" | "permitted" | "duc" | "plugged" | "drilling" | "shut-in" | "unknown";
+
+/** Where a real-data widget's numbers came from. Absent on mock data. */
+export interface Provenance {
+  source: string;
+  asOf: string | null;
+  note?: string;
+}
 
 export type PipelineStage =
   | "identified"
@@ -380,6 +387,9 @@ export interface KpiMetric {
   confidence: ConfidenceLevel;
   confidenceNote: string;
   href: string;
+  /** Mock value shown while the real source does not exist yet. */
+  sample?: boolean;
+  provenance?: Provenance;
 }
 
 export interface CommandCenterData {
@@ -393,6 +403,7 @@ export interface CommandCenterData {
   prices: PricePoint[];
   activity: ActivityEvent[];
   hotspots: { id: string; lat: number; lng: number; score: number; label: string }[];
+  provenance?: { permits?: Provenance; prices?: Provenance };
 }
 
 export interface OpportunityFilters {
@@ -455,6 +466,7 @@ export interface MarketData {
     avgScore: number;
     value: number;
   }[];
+  provenance?: { permits?: Provenance; production?: Provenance; prices?: Provenance };
 }
 
 export interface GlobalQuery {

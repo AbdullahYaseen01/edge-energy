@@ -7,6 +7,7 @@ import { Area, AreaChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, R
 import { ChartCard } from "@/components/shared/chart-card";
 import { ConfidenceBadge } from "@/components/shared/confidence-badge";
 import { KpiCard } from "@/components/shared/kpi-card";
+import { SourceStamp } from "@/components/shared/source-stamp";
 import { ScoreRing } from "@/components/shared/indicators";
 import { ASSET_TYPE_META, BASIN_META } from "@/lib/constants";
 import { formatMoney, formatPct, formatRelativeTime, formatShortPlace } from "@/lib/format";
@@ -86,7 +87,7 @@ export function CommandCenter({ data }: { data: CommandCenterData }) {
             </ResponsiveContainer>
           </div>
         </ChartCard>
-        <ChartCard title="New permits per week" description="Permitted and drilling wells">
+        <ChartCard title="New permits per week" description={data.provenance?.permits ? "Approved drilling permits" : "Permitted and drilling wells"} action={<SourceStamp provenance={data.provenance?.permits} />}>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data.permitSeries}>
@@ -118,7 +119,7 @@ export function CommandCenter({ data }: { data: CommandCenterData }) {
       </section>
 
       <section className="grid gap-4 lg:grid-cols-5">
-        <ChartCard className="lg:col-span-3" title="Commodity strip" description="Indicative WTI and Henry Hub, last 30 days. Valuation uses $74.20 / $3.18.">
+        <ChartCard className="lg:col-span-3" title="Commodity strip" description={data.provenance?.prices ? "EIA WTI Cushing and Henry Hub spot, last 30 trading days. Valuation uses $74.20 / $3.18." : "Indicative WTI and Henry Hub, last 30 days. Valuation uses $74.20 / $3.18."} action={<SourceStamp provenance={data.provenance?.prices} />}>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.prices}>

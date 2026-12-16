@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { ConfidenceBadge } from "@/components/shared/confidence-badge";
 import { Sparkline } from "@/components/shared/indicators";
+import { SampleTag, SourceStamp } from "@/components/shared/source-stamp";
 import type { KpiMetric } from "@/types";
 
 export function KpiCard({ metric }: { metric: KpiMetric }) {
@@ -11,7 +12,13 @@ export function KpiCard({ metric }: { metric: KpiMetric }) {
     <Link href={metric.href} className="surface-card lift-card group flex min-h-[148px] flex-col justify-between p-4">
       <div className="flex items-start justify-between gap-3">
         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{metric.label}</p>
-        <ConfidenceBadge level={metric.confidence} note={metric.confidenceNote} compact />
+        <span className="flex shrink-0 items-center gap-1">
+          {metric.sample ? <SampleTag /> : null}
+          <ConfidenceBadge level={metric.confidence} note={metric.confidenceNote} compact />
+        </span>
+      </div>
+      <div className="-mt-1">
+        <SourceStamp provenance={metric.provenance} />
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
         <div>
