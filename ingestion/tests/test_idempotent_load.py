@@ -13,7 +13,7 @@ import pytest
 from ingestion.config import load_settings
 from ingestion.connectors.eia.connector import EiaConnector, PriceRow
 from ingestion.connectors.tx_rrc.connector import TxRrcConnector
-from ingestion.connectors.tx_rrc.parsers import LeaseMonth, PermitRecord, WellPoint
+from ingestion.connectors.tx_rrc.parsers import LeaseMonth, PermitRecord, WellLine, WellPoint
 
 URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL is not set")
@@ -56,13 +56,17 @@ def test_price_reload_is_idempotent(conn) -> None:  # type: ignore[no-untyped-de
 def test_rrc_reload_is_idempotent(conn) -> None:  # type: ignore[no-untyped-def]
     rows = [
         WellPoint("4236599991", None, "365", 5, "producing", "gas", 32.17, -94.31, "NAD83"),
+        WellLine("4236599991", [(-94.31, 32.17), (-94.31, 32.12)], "horizontal"),
         PermitRecord("9999991", "365", "TEST UNIT", "1H", "06", "990001", "Test Operating, LLC", 15000, "drill",
                      date(2026, 1, 2), date(2026, 1, 9), True, False, "4236599991", 32.17, -94.31),
         ("4236599991", "G-06-999991"),
         LeaseMonth("G-06-999991", date(2026, 1, 1), 10.0, 5000.0, "TEST UNIT", "990001", "TEST OPERATING LLC"),
     ]
     tables = ("wells", "permits", "leases", "production_monthly", "operators")
-    TxRrcConnector(load_settings()).load(conn, list(rows), conn.source_id)
+    first = TxRrcConnector(load_settings())
+    first.load(conn, list(rows), conn.source_id)
+    assert first.stats.failed == 0
+    assert conn.execute("SELECT \"lateral\" IS NOT NULL AS ok FROM wells WHERE api10 = '4236599991'").fetchone()["ok"]
     counts = {table: _count(conn, table) for table in tables}
     again = TxRrcConnector(load_settings())
     again.load(conn, list(rows), conn.source_id)

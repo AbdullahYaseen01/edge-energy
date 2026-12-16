@@ -222,10 +222,11 @@ class TxRrcConnector(BaseConnector[Row, Row]):
         if isinstance(row, WellLine):
             wkt = "LINESTRING(" + ", ".join(f"{x} {y}" for x, y in row.coords) + ")"
             # Layer lines are NAD27; transform so they sit on NAD83 surface points.
+            # LATERAL is a reserved word in Postgres, so the column name must be quoted.
             return upsert(
                 conn,
-                """UPDATE wells SET lateral = ST_Transform(ST_SetSRID(ST_GeomFromText(%s), 4267), 4326), orientation = %s
-                   WHERE api10 = %s AND (lateral IS NULL OR orientation::text <> %s)
+                """UPDATE wells SET "lateral" = ST_Transform(ST_SetSRID(ST_GeomFromText(%s), 4267), 4326), orientation = %s
+                   WHERE api10 = %s AND ("lateral" IS NULL OR orientation::text <> %s)
                    RETURNING false AS inserted""",
                 (wkt, row.orientation, row.api10, row.orientation),
             )
