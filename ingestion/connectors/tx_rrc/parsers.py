@@ -52,12 +52,13 @@ def _int(text: str) -> int | None:
     return int(text) if text.isdigit() and int(text) > 0 else None
 
 
-def _coord(text: str) -> float | None:
-    """PIC 9(5)V9(7): 12 digits, 7 implied decimals."""
-    text = text.strip()
-    if len(text) != 12 or not text.isdigit():
-        return None
-    return int(text) / 10_000_000
+def _coord(text: str) -> tuple[float | None, float | None]:
+    """Record 14 text after "14:": longitude then latitude in decimal degrees."""
+    try:
+        lng, lat = (float(part) for part in text.split())
+    except ValueError:
+        return None, None
+    return lng, lat
 
 
 APPLICATION_TYPES = {
@@ -76,10 +77,9 @@ APPLICATION_TYPES = {
 def parse_permit_lines(lines: Iterable[str]) -> Iterator[PermitRecord]:
     """Group 01 (status root), 02 (permit), and 14 (surface GIS) records into one permit each.
 
-    Positions for 01 and 02 come from the printed copybook. Two are unverified and validated instead:
-    the 02 API number (manual prints both filler@503 and API@505 in a 510-byte record; we read the
-    last 8 bytes) and the record 14 coordinates (positions not printed; we read longitude 3-14 and
-    latitude 15-26). Values that fail validation are dropped, never guessed.
+    Positions are checked against a real daf420.dat: the 02 fields sit two bytes before the printed
+    copybook's, the API is the record's last 8 bytes, and record 14 is text, "14: <lng>  <lat>" in
+    decimal degrees. Values that fail validation are dropped, never guessed.
     """
     root: dict[str, str] = {}
     current: PermitRecord | None = None
@@ -97,30 +97,29 @@ def parse_permit_lines(lines: Iterable[str]) -> Iterator[PermitRecord]:
         elif kind == "02":
             if current:
                 yield current
-            county = _field(line, 14, 3)
+            county = _field(line, 12, 3)
             api_digits = _field(line, 503, 8).strip()
             api = normalize_api(api_digits, "TX") if len(api_digits) == 8 and api_digits[:3] == county else None
             current = PermitRecord(
-                permit_number=_field(line, 5, 7).strip(),
+                permit_number=_field(line, 3, 7).strip().lstrip("0"),
                 county_code=county,
-                lease_name=_field(line, 17, 32).strip(),
-                well_number=_field(line, 51, 6).strip() or root.get("well_number", ""),
-                district=_field(line, 49, 2),
-                operator_number=_field(line, 62, 6).strip(),
+                lease_name=_field(line, 15, 32).strip(),
+                well_number=_field(line, 49, 6).strip() or root.get("well_number", ""),
+                district=_field(line, 47, 2),
+                operator_number=_field(line, 60, 6).strip(),
                 operator_name=root.get("operator_name") or None,
-                total_depth_ft=_int(_field(line, 57, 5)),
-                application_type=APPLICATION_TYPES.get(_field(line, 68, 2), _field(line, 68, 2).strip()),
-                received=_date_parts(line, 124),
-                issued=_date_parts(line, 132),
-                directional=_field(line, 484, 1) == "Y",
-                horizontal=_field(line, 496, 1) == "Y",
+                total_depth_ft=_int(_field(line, 55, 5)),
+                application_type=APPLICATION_TYPES.get(_field(line, 66, 2), _field(line, 66, 2).strip()),
+                received=_date_parts(line, 122),
+                issued=_date_parts(line, 130),
+                directional=_field(line, 482, 1) == "Y",
+                horizontal=_field(line, 494, 1) == "Y",
                 api10=api.api10 if api else None,
             )
         elif kind == "14" and current and current.lat is None:
-            lng, lat = _coord(_field(line, 3, 12)), _coord(_field(line, 15, 12))
-            # Western hemisphere longitudes are stored unsigned.
-            if lng is not None and lat is not None and 93.5 <= lng <= 106.7 and 25.8 <= lat <= 36.6:
-                current.lng, current.lat = -lng, lat
+            lng, lat = _coord(line[3:])
+            if lng is not None and lat is not None and -106.7 <= lng <= -93.5 and 25.8 <= lat <= 36.6:
+                current.lng, current.lat = lng, lat
     if current:
         yield current
 

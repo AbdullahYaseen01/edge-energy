@@ -32,13 +32,6 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[dev]"
-      - name: Check RRC share links
-        continue-on-error: true
-        run: |
-          for link in $(python -c "import yaml; c=yaml.safe_load(open('ingestion/config.yaml'))['sources']['tx_rrc']; print(' '.join(v for k, v in c.items() if k.endswith('_url')))"); do
-            echo "== $link"
-            curl -sS -o /dev/null -m 60 -r 0-1023 -w "http %{http_code} type %{content_type} size %{size_download}\n" "$link" || true
-          done
       - name: Run ingestion
         run: |
           mode="${{ github.event.inputs.mode || 'incremental' }}"

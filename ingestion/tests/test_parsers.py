@@ -87,59 +87,35 @@ def test_boundaries_maps_eia_play_to_basin() -> None:
 # ---------- TX RRC drilling permits ----------
 
 
-def _put(line: list[str], start: int, text: str) -> None:
-    line[start - 1 : start - 1 + len(text)] = list(text)
-
-
 def _permit_records() -> list[str]:
-    root = [" "] * 510
-    _put(root, 1, "01")
-    _put(root, 67, "COMSTOCK OIL & GAS, LLC")
-    permit = [" "] * 510
-    _put(permit, 1, "02")
-    _put(permit, 5, "0912345")
-    _put(permit, 14, "365")
-    _put(permit, 17, "BOSWELL UNIT")
-    _put(permit, 49, "06")
-    _put(permit, 51, "  3H  ")
-    _put(permit, 57, "17250")
-    _put(permit, 62, "172345")
-    _put(permit, 68, "01")
-    _put(permit, 124, "20261201")
-    _put(permit, 132, "20261210")
-    _put(permit, 496, "Y")
-    _put(permit, 503, "36512345")
-    gis = [" "] * 510
-    _put(gis, 1, "14")
-    _put(gis, 3, "000943000000")  # 94.3 W
-    _put(gis, 15, "000321600000")  # 32.16 N
-    other_county = permit.copy()
-    _put(other_county, 5, "0999999")
-    _put(other_county, 503, "00000000")
-    bad_gis = [" "] * 510
-    _put(bad_gis, 1, "14")
-    _put(bad_gis, 3, "000010000000")  # 1.0 W: outside Texas, must be dropped
-    _put(bad_gis, 15, "000321600000")
-    return ["".join(root), "".join(permit), "".join(gis), "".join(other_county), "".join(bad_gis)]
+    """Two real permit groups from RRC's daf420.dat (Dec 2026); the second is edited to test rejection."""
+    lines = (FIXTURES / "rrc_daf420_excerpt.dat").read_text(encoding="latin-1").splitlines()
+    second = lines[11]
+    lines[11] = second[:493] + "Y" + second[494:502] + "00000000"  # horizontal flag; zero API
+    lines[18] = "14: -1.0000000  31.6541302"  # outside Texas: dropped
+    return lines
 
 
 def test_permit_fixed_width_records() -> None:
     first, second = list(parse_permit_lines(_permit_records()))
-    assert first.permit_number == "0912345"
-    assert first.county_code == "365"
-    assert first.operator_name == "COMSTOCK OIL & GAS, LLC"
-    assert first.well_number == "3H"
-    assert first.total_depth_ft == 17250
+    assert first.permit_number == "920482"
+    assert first.county_code == "001"
+    assert first.lease_name == "FITZGERALD"
+    assert first.district == "06"
+    assert first.operator_number == "871506"
+    assert first.operator_name == "TRUEBLOOD RESOURCES, INC."
+    assert first.well_number == "20"
+    assert first.total_depth_ft == 670
     assert first.application_type == "drill"
-    assert (first.received, first.issued) == (date(2026, 12, 1), date(2026, 12, 10))
-    assert first.horizontal and not first.directional
-    assert first.api10 == "4236512345"
-    assert (first.lng, first.lat) == (-94.3, 32.16)
+    assert (first.received, first.issued) == (date(2026, 11, 27), date(2026, 12, 7))
+    assert not first.horizontal and not first.directional
+    assert first.api10 == "4200132882"
+    assert (first.lng, first.lat) == (-95.4881978, 31.6541114)
     # A zero API and an out-of-state coordinate are dropped rather than stored.
-    assert second.permit_number == "0999999"
+    assert second.permit_number == "920636"
+    assert second.horizontal
     assert second.api10 is None
     assert second.lat is None
-
 
 # ---------- TX RRC well layers ----------
 

@@ -22,9 +22,10 @@ See [ingestion/connectors/tx_rrc/README.md](ingestion/connectors/tx_rrc/README.m
 
 - Terms: free data sets. The site policy objects to automated access that degrades the system, so we pull bulk files only, at most daily, with a 5-second gap between requests.
 - Limitations:
-  - The `mft` host was unreachable from our build machine. Files that cannot be downloaded can be dropped into `.data/inbox/tx_rrc/`.
+  - The `mft` host refuses some networks, so ingestion runs on GitHub Actions. Files that cannot be downloaded can be dropped into `.data/inbox/tx_rrc/`.
   - Production is reported per lease, not per well.
-  - Two permit-file positions are not reliably printed in the manual and are validated rather than trusted.
+  - The permit file's real positions differ from the printed manual by two bytes; the parser follows the real file.
+  - Horizontal wells' surface locations (RRC symbol 86) carry no status, so they show as "unknown".
   - Map layers are NAD27; we prefer the NAD83 attributes and transform the laterals.
 
 ## Census TIGERweb
