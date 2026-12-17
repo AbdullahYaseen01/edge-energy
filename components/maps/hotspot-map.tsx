@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useMemo } from "react";
 import Map, { Layer, NavigationControl, Source } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useTheme } from "next-themes";
 import { ALL_BASINS_VIEW } from "@/lib/constants";
 import { basemapStyle } from "@/lib/map/styles";
 
@@ -17,7 +16,6 @@ export interface Hotspot {
 }
 
 export default function HotspotMap({ points }: { points: Hotspot[] }) {
-  const { resolvedTheme } = useTheme();
   const data = useMemo(
     () => ({
       type: "FeatureCollection" as const,
@@ -34,7 +32,7 @@ export default function HotspotMap({ points }: { points: Hotspot[] }) {
     <div className="relative h-[360px] overflow-hidden rounded-lg">
       <Map
         initialViewState={{ longitude: ALL_BASINS_VIEW.center[0], latitude: ALL_BASINS_VIEW.center[1], zoom: ALL_BASINS_VIEW.zoom }}
-        mapStyle={basemapStyle(resolvedTheme === "light" ? "light" : "dark")}
+        mapStyle={basemapStyle("bright")}
         style={{ width: "100%", height: "100%" }}
         attributionControl={{ compact: true }}
       >

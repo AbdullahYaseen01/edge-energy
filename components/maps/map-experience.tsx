@@ -50,7 +50,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
   }, [live]);
   const initial = viewForBasin(basin);
   const [view, setView] = useState({ longitude: initial.longitude, latitude: initial.latitude, zoom: initial.zoom });
-  const [basemap, setBasemap] = useState<BasemapId>("dark");
+  const [basemap, setBasemap] = useState<BasemapId>("bright");
   const [opacity, setOpacity] = useState(0.9);
   const [layersOn, setLayersOn] = useState({ opportunities: true, wells: true, permits: true, heat: false, laterals: true, sections: false, basins: true, counties: false });
   const [permitWindow, setPermitWindow] = useState<30 | 90 | 180>(90);
@@ -137,7 +137,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
         ))}
         <label className="block text-xs text-muted-foreground">Layer opacity<input type="range" min={0.2} max={1} step={0.05} value={opacity} onChange={(event) => setOpacity(Number(event.target.value))} className="mt-1 w-full" /></label>
         <div className="flex flex-wrap gap-1">
-          {(["dark", "light", "satellite", "terrain"] as BasemapId[]).map((id) => <button key={id} type="button" className={`rounded-full px-2 py-1 text-[11px] capitalize ${basemap === id ? "bg-brand text-brand-ink" : "border"}`} onClick={() => setBasemap(id)}>{id}</button>)}
+          {(["bright", "dark", "light", "satellite", "terrain"] as BasemapId[]).map((id) => <button key={id} type="button" className={`rounded-full px-2 py-1 text-[11px] capitalize ${basemap === id ? "bg-brand text-brand-ink" : "border"}`} onClick={() => setBasemap(id)}>{id}</button>)}
         </div>
         <label className="block text-xs text-muted-foreground">Permit window
           <input type="range" min={30} max={180} step={30} value={permitWindow} onChange={(event) => setPermitWindow(Number(event.target.value) as 30 | 90 | 180)} className="mt-1 w-full" />

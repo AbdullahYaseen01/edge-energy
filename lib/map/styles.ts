@@ -1,10 +1,11 @@
 import type { StyleSpecification } from "maplibre-gl";
 
-export type BasemapId = "dark" | "light" | "satellite" | "terrain";
+export type BasemapId = "bright" | "dark" | "light" | "satellite" | "terrain";
 
 // OpenFreeMap serves OpenStreetMap vector styles with no API key and allows commercial use.
 // CARTO's basemaps now return an "API key required" tile without a key.
 const VECTOR_STYLES: Partial<Record<BasemapId, string>> = {
+  bright: "https://tiles.openfreemap.org/styles/bright",
   dark: "https://tiles.openfreemap.org/styles/dark",
   light: "https://tiles.openfreemap.org/styles/positron",
 };
@@ -21,7 +22,7 @@ const SOURCES: Record<"satellite" | "terrain", { tiles: string[]; attribution: s
 };
 
 export function basemapStyle(id: BasemapId): StyleSpecification | string {
-  if (id === "dark" || id === "light") return VECTOR_STYLES[id] as string;
+  if (id === "bright" || id === "dark" || id === "light") return VECTOR_STYLES[id] as string;
   const source = SOURCES[id];
   return {
     version: 8,
