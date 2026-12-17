@@ -2,15 +2,14 @@ import type { StyleSpecification } from "maplibre-gl";
 
 export type BasemapId = "dark" | "light" | "satellite" | "terrain";
 
-const SOURCES: Record<BasemapId, { tiles: string[]; attribution: string }> = {
-  dark: {
-    tiles: ["https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"],
-    attribution: "© OpenStreetMap © CARTO",
-  },
-  light: {
-    tiles: ["https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png"],
-    attribution: "© OpenStreetMap © CARTO",
-  },
+// OpenFreeMap serves OpenStreetMap vector styles with no API key and allows commercial use.
+// CARTO's basemaps now return an "API key required" tile without a key.
+const VECTOR_STYLES: Partial<Record<BasemapId, string>> = {
+  dark: "https://tiles.openfreemap.org/styles/dark",
+  light: "https://tiles.openfreemap.org/styles/positron",
+};
+
+const SOURCES: Record<"satellite" | "terrain", { tiles: string[]; attribution: string }> = {
   satellite: {
     tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
     attribution: "Tiles © Esri",
@@ -21,7 +20,8 @@ const SOURCES: Record<BasemapId, { tiles: string[]; attribution: string }> = {
   },
 };
 
-export function basemapStyle(id: BasemapId): StyleSpecification {
+export function basemapStyle(id: BasemapId): StyleSpecification | string {
+  if (id === "dark" || id === "light") return VECTOR_STYLES[id] as string;
   const source = SOURCES[id];
   return {
     version: 8,
