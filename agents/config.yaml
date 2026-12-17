@@ -1,0 +1,54 @@
+# Week 3 agent settings. Secrets (ANTHROPIC_API_KEY, database URL) come from the environment, never this file.
+
+provider: anthropic # anthropic | mock
+
+# Model tiers. Agents name a tier, not a model, so a model swap is one line here.
+models:
+  fast: claude-haiku-5-5 # classification, simple fields
+  standard: claude-sonnet-5-5 # extraction, reasoning
+  hard: claude-opus-5-5 # conflicts only
+
+# USD per million tokens. Check Anthropic's current price list before relying on cost reports.
+pricing:
+  claude-haiku-5-5: { input: 1.0, output: 5.0 }
+  claude-sonnet-5-5: { input: 3.0, output: 15.0 }
+  claude-opus-5-5: { input: 5.0, output: 25.0 }
+
+budgets:
+  per_document_usd: 0.50 # a document that would exceed this stops and goes to review
+  per_day_usd: 25.0 # the worker pauses new LLM work for the rest of the UTC day
+  per_month_usd: 400.0
+
+# Facts at or above `auto_accept` are accepted; below go to review. Targets from the Week 3 brief.
+thresholds:
+  # Off until an eval report shows classification >= 95% and key fields >= 90% exact match on the gold set.
+  # While off, every AI fact goes to the review queue regardless of confidence.
+  auto_accept_enabled: false
+  classification_auto_accept: 0.95
+  field_auto_accept: 0.90
+  name_match_auto: 0.92
+  name_match_review: 0.75
+  qa_sample_rate: 0.15 # share of ordinary extractions the QA agent re-checks
+  large_interest: 0.125 # interests at or above this decimal are always QA-checked
+
+ocr:
+  # Tried in order. A page moves on when its text is shorter than `min_chars` or confidence is below `min_confidence`.
+  chain: [native, tesseract, vision]
+  min_chars: 80
+  min_confidence: 0.6
+  max_pages: 60
+
+queue:
+  max_attempts: 3
+  backoff_seconds: [30, 300, 1800]
+
+storage:
+  bucket: documents # Supabase Storage bucket for originals and page images
+
+sources:
+  upload_inbox: .data/inbox/documents # watched folder; files dropped here are ingested
+  unclaimed_property_inbox: .data/inbox/unclaimed # official dataset exports, see DATA_SOURCES.md
+
+retention:
+  # Days to keep owner personal data that no longer links to a current interest. 0 keeps it.
+  owner_pii_days: 0

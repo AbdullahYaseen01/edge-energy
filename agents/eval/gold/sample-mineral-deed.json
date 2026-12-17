@@ -1,0 +1,140 @@
+{
+  "id": "sample-mineral-deed",
+  "synthetic": true,
+  "pages": [
+    "MINERAL DEED ..."
+  ],
+  "doc_type": "mineral_deed",
+  "expected": {
+    "grantors[0].name": "ALICE MOORE",
+    "grantees[0].name": "Bob Hale",
+    "interest_fraction": "1/2",
+    "effective_date": "2019-03-01",
+    "legal_description": "Section 12, Block 34, Abstract 567"
+  },
+  "mock": {
+    "classify": {
+      "segments": [
+        {
+          "start_page": 1,
+          "end_page": 1,
+          "doc_type": "mineral_deed",
+          "confidence": 0.97
+        }
+      ],
+      "state": {
+        "value": "Texas",
+        "page": 1,
+        "quote": "Texas",
+        "confidence": 0.95
+      },
+      "county": {
+        "value": "Midland County",
+        "page": 1,
+        "quote": "Midland County",
+        "confidence": 0.95
+      },
+      "instrument_number": {
+        "value": "2019-0042",
+        "page": 1,
+        "quote": "2019-0042",
+        "confidence": 0.95
+      },
+      "volume": {
+        "value": null,
+        "page": 1,
+        "quote": null,
+        "confidence": 0.95
+      },
+      "book_page": {
+        "value": null,
+        "page": 1,
+        "quote": null,
+        "confidence": 0.95
+      },
+      "recording_date": {
+        "value": "March 3, 2019",
+        "page": 1,
+        "quote": "March 3, 2019",
+        "confidence": 0.95
+      }
+    },
+    "extract": {
+      "grantors": [
+        {
+          "name": {
+            "value": "Alice Moore",
+            "page": 1,
+            "quote": "Alice Moore",
+            "confidence": 0.95
+          }
+        }
+      ],
+      "grantees": [
+        {
+          "name": {
+            "value": "Bob Hale",
+            "page": 1,
+            "quote": "Bob Hale",
+            "confidence": 0.95
+          }
+        }
+      ],
+      "effective_date": {
+        "value": "the 1st day of March, 2019",
+        "page": 1,
+        "quote": "the 1st day of March, 2019",
+        "confidence": 0.95
+      },
+      "recording_date": {
+        "value": "March 3, 2019",
+        "page": 1,
+        "quote": "March 3, 2019",
+        "confidence": 0.95
+      },
+      "legal_description": {
+        "value": "Section 12, Block 34, Abstract 567",
+        "page": 1,
+        "quote": "Section 12, Block 34, Abstract 567",
+        "confidence": 0.95
+      },
+      "gross_acres": {
+        "value": "640",
+        "page": 1,
+        "quote": "640",
+        "confidence": 0.95
+      },
+      "interest_fraction": {
+        "value": "an undivided one-half (1/2)",
+        "page": 1,
+        "quote": "an undivided one-half (1/2)",
+        "confidence": 0.95
+      },
+      "of_whole": {
+        "value": "whole",
+        "page": 1,
+        "quote": "whole",
+        "confidence": 0.95
+      },
+      "interest_kind": {
+        "value": "mineral",
+        "page": 1,
+        "quote": "mineral",
+        "confidence": 0.95
+      },
+      "term": {
+        "value": "perpetual",
+        "page": 1,
+        "quote": "perpetual",
+        "confidence": 0.95
+      },
+      "royalty_kind": {
+        "value": null,
+        "page": 1,
+        "quote": null,
+        "confidence": 0.95
+      },
+      "reservations": []
+    }
+  }
+}

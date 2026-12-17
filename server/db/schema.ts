@@ -450,6 +450,22 @@ export const agentJobs = pgTable("agent_jobs", {
   ...stamps(),
 }, (t) => [index("agent_jobs_ready_idx").on(t.status, t.priority, t.runAfter)]);
 
+/** Rows from official unclaimed property datasets (TX Comptroller, LA Treasury), loaded only within their terms. */
+export const unclaimedProperty = pgTable("unclaimed_property", {
+  id: id(),
+  orgId: orgId(),
+  source: text("source").notNull(),
+  stateCode: text("state_code").notNull(),
+  ownerName: text("owner_name").notNull(),
+  normalizedName: text("normalized_name").notNull(),
+  propertyType: text("property_type"),
+  holderName: text("holder_name"),
+  amountBand: text("amount_band"),
+  lastKnownCity: text("last_known_city"),
+  externalId: text("external_id"),
+  ...stamps(),
+}, (t) => [uniqueIndex("unclaimed_property_source_ext_uq").on(t.source, t.externalId), index("unclaimed_property_norm_idx").on(t.normalizedName)]);
+
 export const agentControls = pgTable("agent_controls", {
   agent: text("agent").primaryKey(),
   paused: boolean("paused").notNull().default(false),

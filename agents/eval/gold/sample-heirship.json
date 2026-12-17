@@ -1,0 +1,119 @@
+{
+  "id": "sample-heirship",
+  "synthetic": true,
+  "pages": [
+    "AFFIDAVIT OF HEIRSHIP ..."
+  ],
+  "doc_type": "affidavit_of_heirship",
+  "expected": {
+    "decedent": "Bob Hale",
+    "heirs[0].name": "Ivy Hale",
+    "heirs[0].share": "1/2",
+    "heirs[1].share": "0.5",
+    "date_of_death": "06/02/2021"
+  },
+  "mock": {
+    "classify": {
+      "segments": [
+        {
+          "start_page": 1,
+          "end_page": 1,
+          "doc_type": "affidavit_of_heirship",
+          "confidence": 0.97
+        }
+      ],
+      "state": {
+        "value": "Texas",
+        "page": 1,
+        "quote": "Texas",
+        "confidence": 0.95
+      },
+      "county": {
+        "value": "Midland County",
+        "page": 1,
+        "quote": "Midland County",
+        "confidence": 0.95
+      },
+      "instrument_number": {
+        "value": "2019-0042",
+        "page": 1,
+        "quote": "2019-0042",
+        "confidence": 0.95
+      },
+      "volume": {
+        "value": null,
+        "page": 1,
+        "quote": null,
+        "confidence": 0.95
+      },
+      "book_page": {
+        "value": null,
+        "page": 1,
+        "quote": null,
+        "confidence": 0.95
+      },
+      "recording_date": {
+        "value": "March 3, 2019",
+        "page": 1,
+        "quote": "March 3, 2019",
+        "confidence": 0.95
+      }
+    },
+    "extract": {
+      "decedent": {
+        "value": "Bob Hale",
+        "page": 1,
+        "quote": "Bob Hale",
+        "confidence": 0.95
+      },
+      "date_of_death": {
+        "value": "June 2, 2021",
+        "page": 1,
+        "quote": "June 2, 2021",
+        "confidence": 0.95
+      },
+      "case_number": {
+        "value": "P-2021-77",
+        "page": 1,
+        "quote": "P-2021-77",
+        "confidence": 0.95
+      },
+      "heirs": [
+        {
+          "name": {
+            "value": "Ivy Hale",
+            "page": 1,
+            "quote": "Ivy Hale",
+            "confidence": 0.95
+          },
+          "share": {
+            "value": "one-half (1/2)",
+            "page": 1,
+            "quote": "one-half (1/2)",
+            "confidence": 0.95
+          }
+        },
+        {
+          "name": {
+            "value": "Jon Hale",
+            "page": 1,
+            "quote": "Jon Hale",
+            "confidence": 0.95
+          },
+          "share": {
+            "value": "one-half (1/2)",
+            "page": 1,
+            "quote": "one-half (1/2)",
+            "confidence": 0.95
+          }
+        }
+      ],
+      "legal_description": {
+        "value": null,
+        "page": 1,
+        "quote": null,
+        "confidence": 0.95
+      }
+    }
+  }
+}
