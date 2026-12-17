@@ -61,10 +61,10 @@ sources:
     pdq_dump_url: "https://mft.rrc.texas.gov/link/1f5ddb8d-329a-4459-b7f8-177b4f5ee60d"
     # Production months to re-read on incremental runs, since operators amend reports.
     revision_months: 6
-    # First production month to load. Each month is about 75,000 lease rows (~16 MB) for the configured
-    # counties, and history since 2019 needs ~1.5 GB. Supabase's free plan caps the database at 500 MB and
+    # First production month to load. Wells and leases take ~230 MB and each production month ~30 MB for
+    # the configured counties; history since 2019 needs ~3 GB. Supabase's free plan caps the database at 500 MB and
     # turns it read-only above that (which also breaks login), so keep this recent unless the plan is upgraded.
-    backfill_start_month: "202606"
+    backfill_start_month: "202609"
   boundaries:
     tiger_counties_url: "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query"
     eia_basins_url: "https://services7.arcgis.com/FGr1D95XCGALKXqM/arcgis/rest/services/SedimentaryBasins_US_EIA/FeatureServer/109/query"
