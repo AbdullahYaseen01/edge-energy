@@ -1,6 +1,6 @@
 # EDGE Energy
 
-Acquisition desk for mineral, royalty, overriding royalty, and working interests. Week 2 adds a Postgres/PostGIS database on Supabase, Supabase Auth, a typed API, and a Python ingestion service for public Texas and federal data.
+Acquisition desk for mineral, royalty, overriding royalty, and working interests. Week 2 added a Postgres/PostGIS database on Supabase, Supabase Auth, a typed API, and a Python ingestion service for public Texas and federal data. Week 3 adds document agents: upload a deed, lease or probate file, and Claude extracts cited facts while deterministic code builds the chain of title. See [agents/AGENTS.md](agents/AGENTS.md).
 
 **With no environment variables set, the desk still runs exactly as in Week 1**: mock data, auth off. Set `DATABASE_URL` to switch the Map, Market Intelligence, Data Sources, and parts of the Command Center to real data. Set the Supabase URL and anon key to turn on sign-in.
 
@@ -68,7 +68,7 @@ Middleware sends signed-out visitors to `/login` and returns 401 from `/api/*`. 
 | Role | Can |
 | --- | --- |
 | admin | Everything, including writes to org data |
-| analyst | Read; comment arrives in Week 3 |
+| analyst | Read, upload documents, decide review items, see owner contact data (logged) |
 | viewer | Read only |
 
 Roles live in `memberships`. The API checks them in `server/api/handler.ts`, and RLS enforces the same rules for any client that talks to Supabase directly.
@@ -121,14 +121,39 @@ All endpoints take zod-validated query strings, return JSON, and require a signe
 | `GET /api/map/tiles/[z]/[x]/[y]` | Wells as Mapbox Vector Tiles (`ST_AsMVT`) |
 | `GET /api/map/geojson` | `layer` = wells, permits, laterals, counties, or basins, with `bbox` |
 | `GET /api/data-sources`, `GET /api/ingestion-runs` | Source health and run history |
+| `GET /api/agents`, `POST /api/agents` | Agent stats, queue and spend; admins pause, resume or run an agent |
+| `GET /api/documents`, `POST /api/documents` | Document list; analysts upload PDF, PNG, JPEG or TIFF (multipart `file`, 4.4 MB each) |
+| `GET /api/documents/[id]` | Pages, cited extractions, agent runs and a 10-minute signed link to the original |
+| `GET /api/review`, `POST /api/review` | Open review items; analysts `approve`, `reject` or `edit` with corrected values |
 
 Handlers stay thin. Queries live in `server/services/`.
+
+## Document agents (Week 3)
+
+```bash
+python -m agents intake deed.pdf      # or upload on the Review Queue page
+python -m agents worker               # needs ANTHROPIC_API_KEY; --once drains the queue and exits
+```
+
+Uploads land in the private Supabase Storage bucket `documents` and wait in `agent_jobs`. **Without `ANTHROPIC_API_KEY` nothing is lost:** documents stay queued and the AI Agents page says Claude is not connected. On GitHub, `.github/workflows/agents.yml` runs the worker every 30 minutes once the `ANTHROPIC_API_KEY`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` secrets are set, and runs the checks and mock eval when prompts or agent code change.
+
+Pages that use the agents' tables:
+
+| Page | Shows |
+| --- | --- |
+| Review Queue (`/review`) | Open items, the document with highlighted citations beside the facts, A/E/R to approve, edit or reject, J/K to move, and the upload button |
+| AI Agents (`/agents`) | Real runs, success rates, logs, queue, Claude spend, pause and run |
+| Owner Research (`/owners`) | Owners found in documents with tract interests, NRA, aliases and signal evidence, once any exist; until then the sample book |
+| Tract (`/tracts/[id]`) | Ownership, documents and audit tabs for one tract, linked from owner profiles |
+
+Opportunity asset pages still use the sample book because no opportunity is linked to a real tract yet.
 
 ## Checks
 
 ```bash
 npm run typecheck && npm run lint && npm test && npm run check:mock
-ruff check ingestion && mypy && python -m pytest
+ruff check agents ingestion && mypy && python -m pytest
+TEST_DATABASE_URL=... python -m pytest agents/tests/test_pipeline_db.py   # full agent pipeline against a real database, rolled back
 TEST_DATABASE_URL=... python -m pytest ingestion/tests/test_idempotent_load.py   # re-run idempotency against a real database
 ```
 
@@ -144,11 +169,12 @@ TEST_DATABASE_URL=... python -m pytest ingestion/tests/test_idempotent_load.py  
 | `server/api/` | zod schemas and the route wrapper |
 | `drizzle/` | Versioned SQL migrations |
 | `ingestion/` | Python connectors, runner, CLI, scheduler, tests |
+| `agents/` | Document agents: OCR, Claude provider, prompts, title math, job queue, eval gold set |
 | `mock/` | Seeded generator for data that has no real source yet |
 
 ## Mock data that remains
 
-Opportunities, owners, valuations, pipeline, outreach, and agents still come from the seeded world (seed `20261207`, as of 7 Dec 2026), behind `USE_MOCK_OPPORTUNITIES=true`. On the Command Center, those KPIs carry a **Sample** tag when real data is on. People, phones, and emails are fictional.
+Opportunities, valuations, pipeline and outreach still come from the seeded world, and so do owners until the agents have found any (seed `20261207`, as of 7 Dec 2026). They sit behind `USE_MOCK_OPPORTUNITIES=true`. On the Command Center, those KPIs carry a **Sample** tag when real data is on. People, phones, and emails are fictional.
 
 ## Design tokens
 

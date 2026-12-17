@@ -4,6 +4,7 @@ import {
   Bell,
   Bot,
   ChevronLeft,
+  ClipboardCheck,
   Database,
   FileBarChart,
   FolderKanban,
@@ -43,6 +44,7 @@ const ICON_TINT: Record<string, string> = {
   "/market": "text-accent",
   "/owners": "text-permitted",
   "/valuation": "text-pending",
+  "/review": "text-risk",
   "/pipeline": "text-positive",
   "/outreach": "text-royalty",
   "/agents": "text-producing",
@@ -62,6 +64,7 @@ const NAV = [
   { label: "Evaluate", items: [
     { href: "/owners", label: "Owner Research", icon: Users },
     { href: "/valuation", label: "Valuation Studio", icon: Wallet },
+    { href: "/review", label: "Review Queue", icon: ClipboardCheck },
   ] },
   { label: "Execute", items: [
     { href: "/pipeline", label: "Acquisition Pipeline", icon: FolderKanban },

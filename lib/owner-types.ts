@@ -11,8 +11,20 @@ export interface OwnerListItem {
   verification: "verified" | "probable" | "unverified";
 }
 
+export interface TractInterest {
+  tractId: string | null;
+  tractKey: string | null;
+  interestType: string;
+  fraction: string | null;
+  decimal: number | null;
+  nra: number | null;
+  inherited: boolean;
+}
+
 export interface OwnerProfile {
   owner: Owner;
   interests: OpportunitySummary[];
   verification: OwnerListItem["verification"];
+  /** Real owners only: interests from the chain of title, and why each seller signal fired. */
+  live?: { tracts: TractInterest[]; evidence: { type: string; strength: number; evidence: string }[]; aliases: string[]; isDeceased: boolean; totalNra: number | null };
 }

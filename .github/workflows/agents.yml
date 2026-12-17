@@ -1,0 +1,59 @@
+name: Document agents
+
+on:
+  schedule:
+    # Every 30 minutes: drain the document queue (uploads, title and signal jobs), then exit.
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: ["agents/**", "pyproject.toml"]
+  push:
+    branches: [main]
+    paths: ["agents/prompts/**", "agents/config.yaml", "agents/eval/**"]
+
+concurrency:
+  group: agents-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    # Prompt, model or agent code changed: lint, type-check, unit tests, and the scorer smoke eval (no API calls).
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check agents ingestion
+      - run: mypy
+      - run: python -m pytest -q agents
+      - run: python -m agents eval --provider mock
+
+  worker:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Skip until Claude is connected
+        id: gate
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "ANTHROPIC_API_KEY secret is not set; documents stay queued."; echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - if: steps.gate.outputs.run == 'true'
+        run: sudo apt-get install -y tesseract-ocr && pip install -e .
+      - if: steps.gate.outputs.run == 'true'
+        run: python -m agents worker --once && python -m agents status

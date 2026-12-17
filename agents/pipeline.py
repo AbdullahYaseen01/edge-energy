@@ -527,7 +527,7 @@ class Pipeline:
                 self.review("title", conflict, item_id=tract_id, payload={"tract_id": tract_id}, priority=2)
             if result.fragmented:
                 self.review("title", "Ownership is heavily fragmented; confirm the heir chain before valuation.", item_id=tract_id, priority=5)
-            summary = {"owners": len(result.owners), "mineral_total": as_text(result.mineral_total), "conflicts": result.conflicts,
+            summary = {"tract_id": tract_id, "owners": len(result.owners), "mineral_total": as_text(result.mineral_total), "conflicts": result.conflicts,
                        "notes": result.notes, "fragmented": result.fragmented, "provisional": provisional}
             record.output = summary
         if owner_ids:

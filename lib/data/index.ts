@@ -3,9 +3,12 @@ import "server-only";
 import { AS_OF, AS_OF_MS, BASIN_META, DEFAULT_BUY_BOX, QUALIFIED_SCORE, priorWindow, rangeStartMs } from "@/lib/constants";
 import { filterOpportunities } from "@/lib/filters";
 import { formatMoney, formatPct, formatShortPlace } from "@/lib/format";
+import type { OwnerListItem, OwnerProfile } from "@/lib/owner-types";
 import { getWorld } from "@/mock";
+import { getSession, roleAllows } from "@/server/auth";
 import { realDataEnabled } from "@/server/env";
 import * as real from "@/server/data/real";
+import * as agents from "@/server/services/agents";
 import { listDataSources } from "@/server/services/sources";
 import type {
   AgentInfo,
@@ -27,25 +30,11 @@ import type {
   PipelineStage,
   PricePoint,
   SearchItem,
+  SellerSignal,
   Well,
 } from "@/types";
 
-export interface OwnerListItem {
-  id: string;
-  name: string;
-  entityType: Owner["entityType"];
-  doNotContact: boolean;
-  sellerSignals: Owner["sellerSignals"];
-  opportunityCount: number;
-  places: string;
-  verification: "verified" | "probable" | "unverified";
-}
-
-export interface OwnerProfile {
-  owner: Owner;
-  interests: OpportunitySummary[];
-  verification: OwnerListItem["verification"];
-}
+export type { OwnerListItem, OwnerProfile };
 
 function toSummary(opportunity: OpportunityDetail): OpportunitySummary {
   const { thesis, bullets, economics, chain, documents, audit, nearby, offset, wells, ...summary } = opportunity;
@@ -114,7 +103,41 @@ export async function getOpportunity(id: string) {
   return getWorld().opportunities.find((opportunity) => opportunity.id === id || opportunity.assetId === id) ?? null;
 }
 
-export async function getOwners() {
+/** Seller signals the owner-signals agent writes, mapped onto the pills the desk already shows. */
+const LIVE_SIGNALS: Record<string, SellerSignal> = {
+  inherited_recently: "inherited",
+  held_by_decedent: "probate",
+  fragmented_interest: "fragmented",
+  absentee_owner: "out-of-state",
+  unclaimed_funds: "unclaimed",
+};
+
+function liveSignals(types: string[]) {
+  return [...new Set(types.map((type) => LIVE_SIGNALS[type]).filter((signal): signal is SellerSignal => Boolean(signal)))];
+}
+
+function liveEntity(kind: string): Owner["entityType"] {
+  return kind === "estate" || kind === "trust" || kind === "company" ? kind : "individual";
+}
+
+/** Owners come from the title agents once any exist; until then the desk shows the sample book. */
+async function liveOwnersEnabled() {
+  return realDataEnabled() && (await agents.countRealOwners()) > 0;
+}
+
+export async function getOwners(): Promise<OwnerListItem[]> {
+  if (await liveOwnersEnabled()) {
+    return (await agents.listRealOwners()).map((owner) => ({
+      id: owner.id,
+      name: owner.name,
+      entityType: liveEntity(owner.entityKind),
+      doNotContact: false,
+      sellerSignals: liveSignals(owner.signals),
+      opportunityCount: owner.interests,
+      places: "",
+      verification: "unverified",
+    }));
+  }
   const world = getWorld();
   const places = new Map(world.opportunities.map((opportunity) => [opportunity.id, formatShortPlace(opportunity.county, opportunity.countyKind)]));
   return world.owners
@@ -135,6 +158,32 @@ export async function getOwners() {
 }
 
 export async function getOwner(id: string): Promise<OwnerProfile | null> {
+  if (await liveOwnersEnabled()) {
+    const session = await getSession();
+    const real = await agents.getRealOwner(id, { userId: session?.userId ?? null, canSeePii: Boolean(session && roleAllows(session.role, "analyst")) });
+    if (!real) return null;
+    const address = real.mailingAddress
+      ? [{ id: `${real.id}-mail`, kind: "address" as const, value: real.mailingAddress, masked: real.mailingAddress.replace(/^[^,]*/, "•••"), status: "unverified" as const, source: "Recorded document", asOf: new Date().toISOString() }]
+      : [];
+    return {
+      owner: {
+        id: real.id,
+        name: real.name,
+        entityType: liveEntity(real.entityKind),
+        doNotContact: false,
+        sellerSignals: liveSignals(real.signals.map((signal) => signal.type)),
+        addresses: address,
+        phones: [],
+        emails: [],
+        relatives: real.related.map((relative) => ({ ownerId: relative.id, name: relative.name, relation: relative.relation })),
+        contactHistory: [],
+        opportunityIds: [],
+      },
+      interests: [],
+      verification: "unverified",
+      live: { tracts: real.interests, evidence: real.signals, aliases: real.aliases, isDeceased: real.isDeceased, totalNra: real.totalNra },
+    };
+  }
   const world = getWorld();
   const owner = world.owners.find((item) => item.id === id);
   if (!owner) return null;
@@ -168,8 +217,10 @@ export async function getOutreach(): Promise<OutreachDraft[]> {
   return getWorld().outreach;
 }
 
-export async function getAgents(): Promise<AgentInfo[]> {
-  return getWorld().agents;
+export async function getAgents(): Promise<{ agents: AgentInfo[]; dashboard: agents.AgentDashboard | null }> {
+  if (!realDataEnabled()) return { agents: getWorld().agents, dashboard: null };
+  const dashboard = await agents.getAgentDashboard();
+  return { agents: dashboard.agents, dashboard };
 }
 
 export async function getDataSources(): Promise<DataSourceInfo[]> {

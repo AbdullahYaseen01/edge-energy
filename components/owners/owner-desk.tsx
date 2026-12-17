@@ -18,7 +18,7 @@ export function OwnerDesk({ owners, profile }: { owners: OwnerListItem[]; profil
   return (
     <div className="grid min-h-[calc(100dvh-var(--shell-offset))] lg:grid-cols-[320px_1fr]">
       <aside className="border-r p-4">
-        <PageHeader eyebrow="Evaluate" title="Owner research" description="Fictional owners. Contacts stay masked until you reveal them." />
+        <PageHeader eyebrow="Evaluate" title="Owner research" description={profile?.live ? "Owners found in recorded documents. Every interest traces to a deed." : "Fictional owners. Contacts stay masked until you reveal them."} />
         <input className="mb-3 h-9 w-full rounded-md border bg-card px-2 text-sm" placeholder="Search owners" value={query} onChange={(event) => setQuery(event.target.value)} />
         <ul className="max-h-[70vh] space-y-1 overflow-auto">
           {filtered.map((owner) => (
@@ -40,7 +40,7 @@ function Profile({ profile }: { profile: OwnerProfile }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{profile.owner.entityType}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{profile.owner.entityType}{profile.live?.isDeceased ? " · deceased" : ""}</p>
           <h2 className="text-2xl font-semibold">{profile.owner.name}</h2>
           <div className="mt-2 flex flex-wrap gap-2"><StatusPill tone={profile.verification === "verified" ? "positive" : profile.verification === "probable" ? "pending" : "risk"}>{profile.verification}</StatusPill>{profile.owner.sellerSignals.map((signal) => <StatusPill key={signal} tone="royalty">{signalLabel(signal)}</StatusPill>)}</div>
         </div>
@@ -55,7 +55,27 @@ function Profile({ profile }: { profile: OwnerProfile }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="surface-card p-4">
           <h3 className="mb-3 text-sm font-semibold">Interests</h3>
-          <ul className="space-y-2 text-sm">{profile.interests.map((interest) => <Interest key={interest.id} interest={interest} />)}</ul>
+          {profile.live ? (
+            <>
+              <ul className="space-y-2 text-sm">
+                {profile.live.tracts.map((tract, index) => (
+                  <li key={`${tract.tractId}-${index}`} className="flex items-center justify-between gap-3 border-b py-2">
+                    {tract.tractId ? <Link href={`/tracts/${tract.tractId}`} className="font-medium">{tract.tractKey}</Link> : <span>{tract.tractKey ?? "Unlocated tract"}</span>}
+                    <span className="text-right text-xs text-muted-foreground">{tract.interestType}{tract.inherited ? " · inherited" : ""}<span className="num block">{tract.fraction ?? "—"} · {tract.decimal != null ? tract.decimal.toFixed(8) : "—"}{tract.nra != null ? ` · ${tract.nra.toFixed(2)} NRA` : ""}</span></span>
+                  </li>
+                ))}
+              </ul>
+              {profile.live.totalNra != null ? <p className="mt-2 text-xs text-muted-foreground">Total {profile.live.totalNra.toFixed(2)} net royalty acres.</p> : null}
+              {profile.live.aliases.length > 1 ? <p className="mt-2 text-xs text-muted-foreground">Also recorded as {profile.live.aliases.filter((alias) => alias !== profile.owner.name).join("; ")}.</p> : null}
+              <h3 className="mb-2 mt-6 text-sm font-semibold">Why these signals</h3>
+              <ul className="space-y-2 text-sm">
+                {profile.live.evidence.map((signal) => <li key={signal.type}><span className="font-medium">{signal.type.replaceAll("_", " ")}</span><span className="num text-muted-foreground"> · {Math.round(signal.strength * 100)}%</span><p className="text-muted-foreground">{signal.evidence}</p></li>)}
+                {profile.live.evidence.length === 0 ? <li className="text-muted-foreground">No seller signals yet.</li> : null}
+              </ul>
+            </>
+          ) : (
+            <ul className="space-y-2 text-sm">{profile.interests.map((interest) => <Interest key={interest.id} interest={interest} />)}</ul>
+          )}
         </div>
         <div className="surface-card p-4">
           <h3 className="mb-3 text-sm font-semibold">Relatives and heirs</h3>

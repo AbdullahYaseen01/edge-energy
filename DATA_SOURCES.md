@@ -44,6 +44,33 @@ See [ingestion/connectors/tx_rrc/README.md](ingestion/connectors/tx_rrc/README.m
 
 See [ingestion/connectors/la_sonris/README.md](ingestion/connectors/la_sonris/README.md). Every SONRIS host returned a Cloudflare 403 to non-browser clients, and DENR publishes no API or bulk export. We are not working around it. The Data Sources page shows the source as an error with this reason after each scheduled run.
 
+## Recorded documents (Week 3)
+
+**What works today:** documents you already hold. Upload them on the Review Queue page, or drop them in `.data/inbox/documents` and run `python -m agents scan-inbox`. Every file is stored once (SHA-256), with its source recorded on the document row.
+
+**What needs an account:** pulling instruments directly from county clerks and parish clerks of court. None of the providers below publishes a free API, and their terms forbid scraping, so we do not automate them without a contract. `agents/sources.py` has a `ProviderSource` stub that a licensed feed plugs into. Prices and terms below come from the providers' public pages and were **not verified with the vendors**; confirm before buying.
+
+| Provider | Coverage | Access | Cost (unverified) |
+| --- | --- | --- | --- |
+| TexasFile | Most Texas counties, index and images | Web account; bulk and API by agreement | Per-page fees (about $1 per page) or a subscription |
+| CourthouseDirect | Texas and Louisiana counties and parishes | Web account; data licensing by agreement | Subscription plus per-image fees |
+| iDocMarket | Many Texas counties | Web account, per county | Per-page fees, some counties by subscription |
+| Louisiana parish clerks (e.g. Caddo, DeSoto, Bossier remote access) | One parish each | Parish remote-access subscription | Monthly subscription per parish |
+| Probate records | Texas county courts and Louisiana succession records | Same clerk channels; some counties only on request | Per-page or per-search fees |
+
+Until one of these is in place, the agents run on documents the team supplies.
+
+## Unclaimed property
+
+A match against state unclaimed-property lists is a seller signal (`unclaimed_funds`). Both states run public search sites for individual lookups; neither publishes a bulk download.
+
+| Source | Access | Status |
+| --- | --- | --- |
+| Texas Comptroller, ClaimItTexas | Public name search at claimittexas.gov. Bulk holder data needs a public information request. | Import ready; waiting on an export |
+| Louisiana Treasury, LaCashClaim | Public name search at lacashclaim.org. Bulk data needs a public records request. | Import ready; waiting on an export |
+
+Load an official export with `python -m agents unclaimed export.csv --source "TX Comptroller" --state TX`. The importer keeps only oil and gas property types and matches owners by normalized name. We do not scrape the search sites.
+
 ## Not yet connected
 
-Opportunities, owners, valuations, pipeline, and outreach still come from the seeded mock book (`USE_MOCK_OPPORTUNITIES=true`). Clerk records, probate, and title data arrive in Weeks 3–4.
+Opportunities, valuations, pipeline and outreach still come from the seeded mock book (`USE_MOCK_OPPORTUNITIES=true`). Owners switch to real data as soon as the agents find one in a document.
