@@ -26,6 +26,10 @@ export const verificationStatus = pgEnum("verification_status", ["verified", "pr
 export const runStatus = pgEnum("run_status", ["running", "success", "partial", "failed"]);
 export const benchmark = pgEnum("benchmark", ["wti", "henry_hub"]);
 export const userRole = pgEnum("user_role", ["admin", "analyst", "viewer"]);
+/** Status of one AI-extracted fact (Week 3). Distinct from verification_status, which rates a whole record. */
+export const factStatus = pgEnum("fact_status", ["auto_accepted", "needs_review", "human_verified", "rejected"]);
+export const documentStage = pgEnum("document_stage", ["queued", "ocr", "classified", "extracted", "resolved", "done", "needs_review", "failed", "duplicate"]);
+export const jobStatus = pgEnum("job_status", ["queued", "running", "done", "failed", "dead"]);
 export const pipelineStage = pgEnum("pipeline_stage", [
   "identified",
   "researched",
@@ -313,8 +317,39 @@ export const owners = pgTable("owners", {
   doNotContact: boolean("do_not_contact").notNull().default(false),
   ...aiQuality(),
   sourceRecordId: lineage(),
+  /* Week 3: research profile. Mailing addresses come only from recorded documents. */
+  isDeceased: boolean("is_deceased").notNull().default(false),
+  dateOfDeath: date("date_of_death"),
+  mailingAddress: text("mailing_address"),
+  mailingState: text("mailing_state"),
+  addressDocumentId: uuid("address_document_id"),
+  totalNra: doublePrecision("total_nra"),
   ...stamps(),
 }, (t) => [index("owners_org_name_idx").on(t.orgId, t.normalizedName)]);
+
+export const ownerAliases = pgTable("owner_aliases", {
+  id: id(),
+  orgId: orgId(),
+  ownerId: uuid("owner_id").notNull().references(() => owners.id, { onDelete: "cascade" }),
+  alias: text("alias").notNull(),
+  normalizedAlias: text("normalized_alias").notNull(),
+  documentId: uuid("document_id"),
+  ...stamps(),
+}, (t) => [uniqueIndex("owner_aliases_org_norm_uq").on(t.orgId, t.ownerId, t.normalizedAlias), index("owner_aliases_norm_idx").on(t.normalizedAlias)]);
+
+export const ownerMatches = pgTable("owner_matches", {
+  id: id(),
+  orgId: orgId(),
+  candidateName: text("candidate_name").notNull(),
+  ownerId: uuid("owner_id").references(() => owners.id, { onDelete: "cascade" }),
+  matchedOwnerId: uuid("matched_owner_id").references(() => owners.id, { onDelete: "cascade" }),
+  score: doublePrecision("score").notNull(),
+  method: text("method").notNull(),
+  explanation: jsonb("explanation").notNull().default(sql`'[]'::jsonb`),
+  documentId: uuid("document_id"),
+  decision: text("decision").notNull().default("pending"),
+  ...stamps(),
+});
 
 export const ownershipInterests = pgTable("ownership_interests", {
   id: id(),
@@ -329,6 +364,96 @@ export const ownershipInterests = pgTable("ownership_interests", {
   effectiveDate: date("effective_date"),
   ...aiQuality(),
   sourceRecordId: lineage(),
+  /* Week 3: computed by the deterministic chain-of-title engine */
+  tractId: uuid("tract_id"),
+  fraction: text("fraction"),
+  nri: numeric("nri", { precision: 12, scale: 10, mode: "number" }),
+  status: text("status").notNull().default("current"),
+  inherited: boolean("inherited").notNull().default(false),
+  heldByDecedent: boolean("held_by_decedent").notNull().default(false),
+  chain: jsonb("chain").notNull().default(sql`'[]'::jsonb`),
+  ...stamps(),
+});
+
+export const probateCases = pgTable("probate_cases", {
+  id: id(),
+  orgId: orgId(),
+  decedentOwnerId: uuid("decedent_owner_id").references(() => owners.id, { onDelete: "set null" }),
+  decedentName: text("decedent_name").notNull(),
+  dateOfDeath: date("date_of_death"),
+  stateCode: text("state_code"),
+  countyFips: text("county_fips"),
+  caseNumber: text("case_number"),
+  kind: text("kind").notNull(),
+  documentId: uuid("document_id"),
+  /** [{name, share: "n/d", relation}] */
+  heirs: jsonb("heirs").notNull().default(sql`'[]'::jsonb`),
+  ...aiQuality(),
+  ...stamps(),
+});
+
+export const sellerSignals = pgTable("seller_signals", {
+  id: id(),
+  orgId: orgId(),
+  ownerId: uuid("owner_id").notNull().references(() => owners.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  strength: doublePrecision("strength").notNull(),
+  evidence: text("evidence").notNull(),
+  sourceLinks: jsonb("source_links").notNull().default(sql`'[]'::jsonb`),
+  ...stamps(),
+}, (t) => [uniqueIndex("seller_signals_owner_type_uq").on(t.ownerId, t.type)]);
+
+export const reviewQueue = pgTable("review_queue", {
+  id: id(),
+  orgId: orgId(),
+  itemType: text("item_type").notNull(),
+  itemId: uuid("item_id"),
+  documentId: uuid("document_id"),
+  reason: text("reason").notNull(),
+  priority: integer("priority").notNull().default(5),
+  payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
+  assignedTo: uuid("assigned_to"),
+  decision: text("decision"),
+  decisionPayload: jsonb("decision_payload"),
+  decidedBy: uuid("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  ...stamps(),
+}, (t) => [index("review_queue_open_idx").on(t.orgId, t.decision, t.priority)]);
+
+export const llmUsage = pgTable("llm_usage", {
+  id: id(),
+  orgId: orgId(),
+  agentRunId: uuid("agent_run_id"),
+  agent: text("agent").notNull(),
+  documentId: uuid("document_id"),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  tokensIn: integer("tokens_in").notNull(),
+  tokensOut: integer("tokens_out").notNull(),
+  costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull(),
+  ...stamps(),
+}, (t) => [index("llm_usage_created_idx").on(t.createdAt)]);
+
+/** Postgres job queue (SELECT ... FOR UPDATE SKIP LOCKED); no Redis. */
+export const agentJobs = pgTable("agent_jobs", {
+  id: id(),
+  orgId: orgId(),
+  task: text("task").notNull(),
+  documentId: uuid("document_id"),
+  payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
+  status: jobStatus("status").notNull().default("queued"),
+  priority: integer("priority").notNull().default(5),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(3),
+  runAfter: timestamp("run_after", { withTimezone: true }).notNull().defaultNow(),
+  lastError: text("last_error"),
+  ...stamps(),
+}, (t) => [index("agent_jobs_ready_idx").on(t.status, t.priority, t.runAfter)]);
+
+export const agentControls = pgTable("agent_controls", {
+  agent: text("agent").primaryKey(),
+  paused: boolean("paused").notNull().default(false),
+  runRequestedAt: timestamp("run_requested_at", { withTimezone: true }),
   ...stamps(),
 });
 
@@ -341,8 +466,59 @@ export const documents = pgTable("documents", {
   pages: integer("pages"),
   recordedDate: date("recorded_date"),
   sourceRecordId: lineage(),
+  /* Week 3: intake, dedup and pipeline state */
+  sha256: text("sha256"),
+  mimeType: text("mime_type"),
+  byteSize: integer("byte_size"),
+  sourceKind: text("source_kind").notNull().default("upload"),
+  sourceRef: text("source_ref"),
+  parentDocumentId: uuid("parent_document_id"),
+  pageStart: integer("page_start"),
+  stage: documentStage("stage").notNull().default("queued"),
+  classificationConfidence: doublePrecision("classification_confidence"),
+  stateCode: text("state_code"),
+  countyFips: text("county_fips"),
+  instrumentNumber: text("instrument_number"),
+  volume: text("volume"),
+  bookPage: text("book_page"),
+  lastError: text("last_error"),
   ...stamps(),
-});
+}, (t) => [uniqueIndex("documents_org_sha_uq").on(t.orgId, t.sha256), index("documents_stage_idx").on(t.stage)]);
+
+export const documentPages = pgTable("document_pages", {
+  id: id(),
+  orgId: orgId(),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  pageNumber: integer("page_number").notNull(),
+  text: text("text"),
+  /** Words with boxes in page points: [{t, x0, y0, x1, y1}] */
+  words: jsonb("words").notNull().default(sql`'[]'::jsonb`),
+  width: doublePrecision("width"),
+  height: doublePrecision("height"),
+  ocrEngine: text("ocr_engine").notNull(),
+  ocrConfidence: doublePrecision("ocr_confidence"),
+  imagePath: text("image_path"),
+  ...stamps(),
+}, (t) => [uniqueIndex("document_pages_doc_page_uq").on(t.documentId, t.pageNumber)]);
+
+export const agentRuns = pgTable("agent_runs", {
+  id: id(),
+  orgId: orgId(),
+  agent: text("agent").notNull(),
+  documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+  status: runStatus("status").notNull().default("running"),
+  model: text("model"),
+  promptVersion: text("prompt_version"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  durationMs: integer("duration_ms"),
+  tokensIn: integer("tokens_in").notNull().default(0),
+  tokensOut: integer("tokens_out").notNull().default(0),
+  costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" }).notNull().default(0),
+  error: text("error"),
+  output: jsonb("output"),
+  ...stamps(),
+}, (t) => [index("agent_runs_agent_started_idx").on(t.agent, t.startedAt), index("agent_runs_document_idx").on(t.documentId)]);
 
 export const documentExtractions = pgTable("document_extractions", {
   id: id(),
@@ -353,8 +529,55 @@ export const documentExtractions = pgTable("document_extractions", {
   page: integer("page"),
   model: text("model"),
   ...aiQuality(),
+  /* Week 3: citation and provenance for every fact */
+  bbox: jsonb("bbox"),
+  textSpan: text("text_span"),
+  agentRunId: uuid("agent_run_id").references(() => agentRuns.id, { onDelete: "set null" }),
+  agent: text("agent"),
+  promptVersion: text("prompt_version"),
+  status: factStatus("status").notNull().default("needs_review"),
   ...stamps(),
-});
+}, (t) => [index("document_extractions_doc_idx").on(t.documentId)]);
+
+export const tracts = pgTable("tracts", {
+  id: id(),
+  orgId: orgId(),
+  stateCode: text("state_code").notNull(),
+  countyFips: text("county_fips"),
+  /** Canonical key, e.g. "TX-365-A-0123-S12" or "LA-017-S12-T17N-R15W" */
+  tractKey: text("tract_key").notNull(),
+  legalDescription: text("legal_description").notNull(),
+  grossAcres: doublePrecision("gross_acres"),
+  geometry: geometry("geometry", "MultiPolygon"),
+  geometryMethod: text("geometry_method"),
+  leaseId: uuid("lease_id").references(() => leases.id, { onDelete: "set null" }),
+  ...aiQuality(),
+  ...stamps(),
+}, (t) => [uniqueIndex("tracts_org_key_uq").on(t.orgId, t.tractKey)]);
+
+export const conveyances = pgTable("conveyances", {
+  id: id(),
+  orgId: orgId(),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  tractId: uuid("tract_id").references(() => tracts.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(),
+  interestType: interestType("interest_type").notNull(),
+  /** Fraction as written, e.g. "1/2 of 1/8" */
+  fractionText: text("fraction_text"),
+  /** Exact rational as "numerator/denominator", computed deterministically */
+  fraction: text("fraction"),
+  ofWhole: boolean("of_whole").notNull().default(true),
+  term: text("term"),
+  royaltyKind: text("royalty_kind"),
+  grantors: jsonb("grantors").notNull().default(sql`'[]'::jsonb`),
+  grantees: jsonb("grantees").notNull().default(sql`'[]'::jsonb`),
+  effectiveDate: date("effective_date"),
+  recordedDate: date("recorded_date"),
+  reservations: text("reservations"),
+  ...aiQuality(),
+  factStatus: factStatus("fact_status").notNull().default("needs_review"),
+  ...stamps(),
+}, (t) => [index("conveyances_tract_idx").on(t.tractId)]);
 
 export const opportunities = pgTable("opportunities", {
   id: id(),
