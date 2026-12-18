@@ -19,16 +19,28 @@ export function CommandPalette() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<SearchItem[]>([]);
+  // Highlight the best result when results arrive; otherwise the highlight stays on an action such as "Open the map".
+  const [selected, setSelected] = useState("");
 
   useEffect(() => {
     if (!open) return;
+    // Abort the previous keystroke's request so a slow, older answer never replaces a newer one.
+    const controller = new AbortController();
     const handle = window.setTimeout(() => {
-      void fetch(`/api/search?q=${encodeURIComponent(query)}`)
+      void fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
         .then((response) => response.json())
-        .then((data: SearchItem[]) => setItems(data))
-        .catch(() => setItems([]));
-    }, 120);
-    return () => window.clearTimeout(handle);
+        .then((data: SearchItem[]) => {
+          setItems(data);
+          setSelected(data[0]?.id ?? "");
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setItems([]);
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+    };
   }, [open, query]);
 
   const groups = items.reduce<Record<string, SearchItem[]>>((acc, item) => {
@@ -38,7 +50,7 @@ export function CommandPalette() {
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
-      <Command shouldFilter={false}>
+      <Command shouldFilter={false} value={selected} onValueChange={setSelected}>
         <CommandInput placeholder="Owners, API numbers, leases, counties, operators" value={query} onValueChange={setQuery} />
         <CommandList>
           <CommandEmpty>No matches. Try an API number, lease, operator or county.</CommandEmpty>
