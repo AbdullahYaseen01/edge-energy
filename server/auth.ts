@@ -26,17 +26,19 @@ export async function getSession(): Promise<Session | null> {
   // Without Supabase configured, the app runs as a local single-user desk.
   if (!authEnabled()) return { userId: null, email: null, role: "admin" };
   const supabase = await createSupabaseServerClient();
-  const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
-  if (!data.user) return null;
+  // Verified locally against the project's ES256 signing key; no Auth server round trip per request.
+  const { data } = (await supabase?.auth.getClaims()) ?? { data: null };
+  const claims = data?.claims;
+  if (!claims?.sub) return null;
   if (!realDataEnabled()) return null;
   const [row] = await getDb()
     .select({ role: memberships.role })
     .from(memberships)
-    .where(and(eq(memberships.userId, data.user.id), eq(memberships.orgId, DEFAULT_ORG_ID)))
+    .where(and(eq(memberships.userId, claims.sub), eq(memberships.orgId, DEFAULT_ORG_ID)))
     .limit(1);
   // A signed-in account with no membership (for example, one created through the public signup API) gets nothing.
   if (!row) return null;
-  return { userId: data.user.id, email: data.user.email ?? null, role: row.role };
+  return { userId: claims.sub, email: claims.email ?? null, role: row.role };
 }
 
 export class HttpError extends Error {

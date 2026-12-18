@@ -4,7 +4,7 @@ import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { GeoJsonLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { useEffect, useMemo, useRef, useState } from "react";
-import MapView, { NavigationControl, ScaleControl, useControl, type MapRef } from "react-map-gl/maplibre";
+import MapView, { Layer, NavigationControl, ScaleControl, Source, useControl, type MapRef } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
 import Supercluster from "supercluster";
@@ -14,7 +14,20 @@ import { basemapStyle, type BasemapId } from "@/lib/map/styles";
 import { WELL_STATUS_META } from "@/lib/constants";
 import { formatAcres, formatMoney, formatPct } from "@/lib/format";
 import type { BasinId, OpportunitySummary, Well, WellStatus } from "@/types";
-import { useLiveLayers, type Bbox } from "./use-live-layers";
+import { formatApi, status as wellStatus, useLiveLayers, type Bbox } from "./use-live-layers";
+
+/** Below this zoom, wells are vector tiles (all of them, thinned per pixel); at or above it, full GeoJSON with laterals. */
+const DETAIL_ZOOM = 10;
+const TILE_LAYER = "wells-tiles";
+
+function tileWell(api10: string, rawStatus: string, basin: string | null, lng: number, lat: number): Well {
+  const api = formatApi(api10);
+  return {
+    id: `well-${api10}`, api, name: api, basin: (basin ?? "permian") as BasinId, state: api10.startsWith("17") ? "LA" : "TX", county: "", operator: "Loading…",
+    status: wellStatus(rawStatus), lat, lng, permitDate: null, spudDate: null, completionDate: null, lateral: [], opportunityId: null, formation: "",
+    recentOilBblPerDay: null, recentGasMcfPerDay: null,
+  };
+}
 
 const WELL_COLOR: Record<WellStatus, [number, number, number]> = {
   producing: [45, 212, 191],
@@ -38,12 +51,12 @@ export interface MapFocus { longitude: number; latitude: number; zoom: number }
 export function MapExperience({ opportunities, wells: mockWells, basin, highlightApi, focus, live = false }: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string; focus?: MapFocus; live?: boolean }) {
   const mapRef = useRef<MapRef>(null);
   const [bbox, setBbox] = useState<Bbox | null>(null);
-  const { wells: liveWells, points, outlines } = useLiveLayers(live, bbox);
-  const wells = live ? liveWells : mockWells;
   const [pulse, setPulse] = useState(0);
   const syncBbox = () => {
-    const bounds = mapRef.current?.getBounds();
+    const map = mapRef.current;
+    const bounds = map?.getBounds();
     if (bounds) setBbox([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
+    if (map) setSettledZoom(map.getZoom());
   };
   useEffect(() => {
     if (!live) return;
@@ -54,6 +67,21 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
   const initial = focus ?? viewForBasin(basin);
   const skipBasinFly = useRef(Boolean(focus));
   const [view, setView] = useState({ longitude: initial.longitude, latitude: initial.latitude, zoom: initial.zoom });
+  // Switch data sources only when a move ends, so a zoom animation does not flip between them mid-flight.
+  const [settledZoom, setSettledZoom] = useState(initial.zoom);
+  const detail = settledZoom >= DETAIL_ZOOM;
+  const { wells: liveWells, points, outlines } = useLiveLayers(live, bbox, detail);
+  const wells = live ? liveWells : mockWells;
+  const tileUrl = `${window.location.origin}/api/map/tiles/{z}/{x}/{y}`;
+
+  async function selectTileWell(api10: string, rawStatus: string, basin: string | null, lng: number, lat: number) {
+    const base = tileWell(api10, rawStatus, basin, lng, lat);
+    setSelected(base);
+    const response = await fetch(`/api/wells/${api10}`).catch(() => null);
+    const body = response?.ok ? ((await response.json()) as { well?: { name?: string | null; operator?: string | null; countyName?: string | null } }) : null;
+    const info = body?.well;
+    setSelected((current) => current && current.id === base.id ? { ...base, name: info?.name ?? base.name, operator: info?.operator ?? "Operator not reported", county: info?.countyName ?? "" } : current);
+  }
   const [basemap, setBasemap] = useState<BasemapId>("bright");
   const [opacity, setOpacity] = useState(0.9);
   const [layersOn, setLayersOn] = useState({ opportunities: true, wells: true, permits: true, heat: false, laterals: true, sections: false, basins: true, counties: false });
@@ -102,8 +130,8 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
     layersOn.laterals && new PathLayer<Well>({ id: "laterals", data: wells.filter((well) => well.lateral.length > 1), getPath: (well) => well.lateral, getColor: (well) => [...WELL_COLOR[well.status], 180], getWidth: 2, widthMinPixels: 1.5 }),
     layersOn.wells && new ScatterplotLayer<Well>({ id: "wells", data: wells.filter((well) => well.status !== "permitted"), getPosition: (well) => [well.lng, well.lat], getFillColor: (well) => WELL_COLOR[well.status], getRadius: 180, radiusMinPixels: 4, radiusMaxPixels: 9, pickable: true, opacity, onHover: () => undefined }),
     layersOn.wells && new TextLayer<Well>({ id: "glyphs", data: wells.filter((well) => well.status !== "permitted"), getPosition: (well) => [well.lng, well.lat], getText: (well) => GLYPH[well.status], getSize: 12, getColor: [11, 15, 23], fontFamily: "Inter, sans-serif" }),
-    live && layersOn.permits && fresh.length > 0 && new ScatterplotLayer<Well>({ id: "permit-pulse", data: fresh, getPosition: (well) => [well.lng, well.lat], getLineColor: [167, 139, 250, Math.round(220 * (1 - pulse / 30))], stroked: true, filled: false, getRadius: 420 + pulse * 40, radiusMinPixels: 8 + pulse / 2, lineWidthMinPixels: 2, updateTriggers: { getLineColor: pulse, getRadius: pulse } }),
-    layersOn.permits && new ScatterplotLayer<Well>({ id: "permits", data: permitWells, getPosition: (well) => [well.lng, well.lat], getLineColor: [167, 139, 250], stroked: true, filled: false, getRadius: 420, radiusMinPixels: 8, lineWidthMinPixels: 2, pickable: true, opacity }),
+    live && layersOn.permits && fresh.length > 0 && new ScatterplotLayer<Well>({ id: "permit-pulse", data: fresh, getPosition: (well) => [well.lng, well.lat], getLineColor: [167, 139, 250, Math.round(220 * (1 - pulse / 30))], stroked: true, filled: false, getRadius: 420 + pulse * 40, radiusMinPixels: (view.zoom < 8 ? 3 : 8) + pulse / 2, lineWidthMinPixels: 2, updateTriggers: { getLineColor: pulse, getRadius: pulse } }),
+    layersOn.permits && new ScatterplotLayer<Well>({ id: "permits", data: permitWells, getPosition: (well) => [well.lng, well.lat], getLineColor: [167, 139, 250], stroked: true, filled: false, getRadius: 420, radiusMinPixels: view.zoom < 8 ? 3 : 8, lineWidthMinPixels: 2, pickable: true, opacity }),
     layersOn.opportunities && new ScatterplotLayer<(typeof clusters)[number]>({ id: "opps", data: clusters, getPosition: (feature) => feature.geometry.coordinates as [number, number], getFillColor: (feature) => isCluster(feature.properties) ? [245, 165, 36] : scoreColor(pointScore(feature.properties)), getRadius: (feature) => isCluster(feature.properties) ? 700 : 260, radiusMinPixels: 6, radiusMaxPixels: 18, pickable: true, opacity }),
     polygon.length > 0 && new PolygonLayer({ id: "lasso", data: [{ polygon: closed ? polygon : polygon }], getPolygon: (d: { polygon: [number, number][] }) => d.polygon, filled: true, stroked: true, getFillColor: [249, 115, 22, 40], getLineColor: [249, 115, 22, 220], lineWidthMinPixels: 2 }),
   ].filter(Boolean);
@@ -129,12 +157,36 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
         <DeckOverlay layers={deckLayers as never[]} onClick={(info) => {
           if (drawing) return;
           const object = info.object as { properties?: { id?: string; cluster?: boolean }; id?: string; api?: string } | undefined;
-          if (!object) { setSelected(null); return; }
+          if (!object) {
+            // Zoomed out, wells are MapLibre tile dots, not deck objects: look for one within a few pixels of the click.
+            const map = mapRef.current?.getMap();
+            const hit = !detail && map?.getLayer(TILE_LAYER) && info.x != null && info.y != null
+              ? map.queryRenderedFeatures([[info.x - 6, info.y - 6], [info.x + 6, info.y + 6]], { layers: [TILE_LAYER] })[0]
+              : undefined;
+            const coords = hit?.geometry.type === "Point" ? hit.geometry.coordinates : null;
+            if (hit && coords) void selectTileWell(String(hit.properties.api10), String(hit.properties.status), (hit.properties.basin_slug as string | undefined) ?? null, coords[0], coords[1]);
+            else setSelected(null);
+            return;
+          }
           if (object.properties?.cluster) return;
           const opportunity = opportunities.find((item) => item.id === (object.properties?.id ?? object.id));
           const well = wells.find((item) => item.id === object.id || item.api === object.api);
           setSelected(opportunity ?? well ?? null);
         }} />
+        {live && layersOn.wells && !detail ? (
+          <Source id="wells-tile-source" type="vector" tiles={[tileUrl]} minzoom={4} maxzoom={DETAIL_ZOOM}>
+            <Layer
+              id={TILE_LAYER}
+              type="circle"
+              source-layer="wells"
+              paint={{
+                "circle-color": ["match", ["get", "status"], "producing", "#2dd4bf", "permitted", "#a78bfa", "duc", "#38bdf8", "drilling", "#f5a524", "plugged", "#fb7185", "shut_in", "#94a3b8", "#64748b"],
+                "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.7, 6, 2.1, 8, 2.6, 10, 3.5],
+                "circle-opacity": opacity,
+              }}
+            />
+          </Source>
+        ) : null}
         <NavigationControl position="top-right" />
         <ScaleControl position="bottom-right" />
       </MapView>
@@ -164,7 +216,9 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
               ? <span className="text-risk">Couldn't load wells for this view. <button type="button" className="underline" onClick={() => points.refetch()}>Retry</button></span>
               : points.isFetching || points.isPending
                 ? "Loading wells for this view…"
-                : wells.length === 0
+                : !detail
+                  ? "Zoomed out, every well shows as a small dot (one per spot). Zoom in to load well names and laterals. Opportunities are sample data."
+                  : wells.length === 0
                   ? "No wells or permits in this view yet. Pan to a configured county or run ingestion."
                   : `${wells.length.toLocaleString("en-US")} wells and permits in view. RRC well layers, Census TIGER counties, EIA basins. Opportunities are sample data.`}
           </p>

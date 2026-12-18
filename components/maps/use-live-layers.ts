@@ -16,12 +16,12 @@ interface Collection<P> {
 
 const BASINS = new Set(["haynesville", "permian", "eagle-ford", "barnett"]);
 
-function status(raw: string | null): WellStatus {
+export function status(raw: string | null): WellStatus {
   if (raw === "shut_in") return "shut-in";
   return raw === "producing" || raw === "permitted" || raw === "duc" || raw === "plugged" || raw === "drilling" ? raw : "unknown";
 }
 
-function formatApi(api: string | null) {
+export function formatApi(api: string | null) {
   return api && api.length === 10 ? `${api.slice(0, 2)}-${api.slice(2, 5)}-${api.slice(5)}` : api ?? "";
 }
 
@@ -68,18 +68,21 @@ export function toWells(wells: Collection<WellProps>, permits: Collection<Permit
   return out;
 }
 
-export function useLiveLayers(live: boolean, bbox: Bbox | null) {
+const EMPTY = { type: "FeatureCollection", features: [] } as Collection<never>;
+
+/** Zoomed out (detail false), wells come from vector tiles, so only permits load here; zoomed in, every well and lateral does. */
+export function useLiveLayers(live: boolean, bbox: Bbox | null, detail: boolean) {
   const snapped = bbox ? snapBbox(bbox) : null;
   const points = useQuery({
-    queryKey: ["map-points", snapped],
+    queryKey: ["map-points", snapped, detail],
     enabled: live && snapped != null,
     placeholderData: keepPreviousData,
     queryFn: async () => {
       const box = snapped ?? undefined;
       const [wells, permits, laterals] = await Promise.all([
-        layer<WellProps>("wells", box, "&limit=20000"),
+        detail ? layer<WellProps>("wells", box, "&limit=20000") : EMPTY,
         layer<PermitProps>("permits", box, "&days=180&limit=5000"),
-        layer<{ api: string }>("laterals", box, "&limit=20000"),
+        detail ? layer<{ api: string }>("laterals", box, "&limit=20000") : EMPTY,
       ]);
       return toWells(wells, permits, laterals);
     },

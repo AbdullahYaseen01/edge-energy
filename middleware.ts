@@ -21,10 +21,12 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const { data } = await supabase.auth.getUser();
+  // getClaims verifies the ES256 access token locally against the cached JWKS (refreshing it when expired),
+  // so a request no longer waits on a round trip to the Auth server from the edge.
+  const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
   // app_metadata is writable only with the service role, so a self-registered account never has a desk role.
-  const member = Boolean(data.user?.app_metadata?.desk_role);
+  const member = Boolean((data?.claims?.app_metadata as { desk_role?: string } | undefined)?.desk_role);
   if (member || PUBLIC_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return response;
 
   if (path.startsWith("/api/")) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

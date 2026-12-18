@@ -15,9 +15,10 @@ export async function GET(_request: NextRequest, ctx: { params: Promise<{ z: str
     const raw = await ctx.params;
     const { z, x, y } = tileParams.parse({ z: raw.z, x: raw.x, y: raw.y.replace(/\.(pbf|mvt)$/, "") });
     const tile = await wellTile(z, x, y);
-    return new Response(new Uint8Array(tile), {
+    // A 204 must not carry a body; Response throws if it does, which turned empty tiles into 500s.
+    return new Response(tile.length ? new Uint8Array(tile) : null, {
       status: tile.length ? 200 : 204,
-      headers: { "Content-Type": "application/vnd.mapbox-vector-tile", "Cache-Control": "private, max-age=300" },
+      headers: { "Content-Type": "application/vnd.mapbox-vector-tile", "Cache-Control": "private, max-age=3600" },
     });
   } catch (error) {
     return errorResponse(error);
