@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  BookOpen,
   Bot,
   ChevronLeft,
   ClipboardCheck,
@@ -36,9 +37,12 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { formatRelativeTime } from "@/lib/format";
+import { PAGE_GUIDE } from "@/lib/guide";
+import { HelpButton } from "@/components/shared/page-help";
 
 const ICON_TINT: Record<string, string> = {
   "/": "text-pending",
+  "/guide": "text-accent",
   "/opportunities": "text-royalty",
   "/map": "text-producing",
   "/market": "text-accent",
@@ -55,7 +59,10 @@ const ICON_TINT: Record<string, string> = {
 };
 
 const NAV = [
-  { label: "Overview", items: [{ href: "/", label: "Command Center", icon: Gauge }] },
+  { label: "Overview", items: [
+    { href: "/", label: "Command Center", icon: Gauge },
+    { href: "/guide", label: "Start here: Guide", icon: BookOpen },
+  ] },
   { label: "Discover", items: [
     { href: "/opportunities", label: "Opportunity Explorer", icon: Table2 },
     { href: "/map", label: "Interactive Map", icon: Map },
@@ -154,7 +161,7 @@ function Sidebar({ pending }: { pending: number }) {
                 const Icon = item.icon;
                 return (
                   <li key={item.href}>
-                    <Link href={item.href} aria-current={active ? "page" : undefined} title={collapsed ? item.label : undefined} onClick={() => setMobileNavOpen(false)} className={cn("flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm transition-colors", collapsed && "justify-center", active ? "bg-primary/15 text-foreground shadow-sm ring-1 ring-primary/30" : "text-muted-foreground hover:bg-primary/10 hover:text-foreground")}>
+                    <Link href={item.href} aria-current={active ? "page" : undefined} title={collapsed ? `${item.label}: ${PAGE_GUIDE[item.href]?.summary ?? ""}` : PAGE_GUIDE[item.href]?.summary} onClick={() => setMobileNavOpen(false)} className={cn("flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm transition-colors", collapsed && "justify-center", active ? "bg-primary/15 text-foreground shadow-sm ring-1 ring-primary/30" : "text-muted-foreground hover:bg-primary/10 hover:text-foreground")}>
                       <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10", ICON_TINT[item.href])}>
                         <Icon className="h-4 w-4" />
                       </span>
@@ -232,6 +239,7 @@ function TopBar({ notifications }: { notifications: AppNotification[] }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      <HelpButton />
       <Button variant="outline" size="icon" aria-label="Toggle color theme" onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}>
         {mounted && resolvedTheme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
       </Button>

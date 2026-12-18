@@ -136,11 +136,12 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
           setSelected(opportunity ?? well ?? null);
         }} />
         <NavigationControl position="top-right" />
-        <ScaleControl />
+        <ScaleControl position="bottom-right" />
       </MapView>
 
       <div className="glass-panel absolute left-4 top-4 w-[280px] space-y-3 p-4">
-        <div className="flex items-center justify-between"><p className="text-sm font-semibold">Layers</p><span className="text-[11px] text-muted-foreground">{opportunities.length} targets</span></div>
+        <div className="flex items-center justify-between"><p className="text-sm font-semibold">Layers</p><span className="text-[11px] text-muted-foreground" title="Acquisition targets in the current basin filter">{opportunities.length} targets</span></div>
+        <p className="text-[11px] text-muted-foreground">Click any dot for details. Tick a layer to show it on the map.</p>
         {(Object.keys(layersOn) as (keyof typeof layersOn)[]).map((key) => (
           <label key={key} className="flex items-center justify-between text-sm capitalize"><span>{key === "heat" ? "Drilling heatmap" : key === "sections" ? "Section grid" : key}</span><input type="checkbox" checked={layersOn[key]} onChange={(event) => setLayersOn((current) => ({ ...current, [key]: event.target.checked }))} /></label>
         ))}
@@ -156,6 +157,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
           <Button size="sm" variant={drawing ? "default" : "outline"} onClick={() => { setDrawing((value) => !value); setClosed(false); if (drawing) setPolygon([]); }}>{drawing ? "Cancel draw" : "Select area"}</Button>
           {drawing ? <Button size="sm" variant="outline" onClick={() => setClosed(true)}>Close shape</Button> : null}
         </div>
+        {drawing ? <p className="text-[11px] text-muted-foreground">Click points on the map to outline an area, then Close shape to total the targets inside.</p> : null}
         {live ? (
           <p className="text-[11px] text-muted-foreground" aria-live="polite">
             {points.isError
@@ -177,7 +179,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
         <span className="text-royalty">■ DUC</span>
         <span className="text-pending">▲ Drilling</span>
         <span className="text-risk">× Plugged</span>
-        <span>Score: rose → amber → teal</span>
+        <span className="text-muted-foreground">Target dots: rose = lower score, teal = higher score</span>
       </div>
 
       {inside.length > 0 ? (

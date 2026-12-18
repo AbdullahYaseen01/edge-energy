@@ -31,18 +31,19 @@ export function PipelineBoard({ initial }: { initial: PipelineDeal[] }) {
           <button type="button" className={`rounded-md border px-3 py-1.5 text-sm ${view === "list" ? "bg-muted" : ""}`} onClick={() => setView("list")}>List</button>
         </div>
       } />
+      {view === "board" ? <p className="-mt-3 mb-3 text-xs text-muted-foreground">Drag a card to another column to change its stage. Scroll sideways to see all {PIPELINE_STAGES.length} stages →</p> : null}
       {view === "list" ? (
         <div className="surface-card overflow-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th className="p-3">Asset</th><th>Owner</th><th>Stage</th><th>Value</th><th>Offer</th><th>Days</th><th>Next</th></tr></thead>
+            <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th className="p-3">Asset</th><th>Owner</th><th>Stage</th><th>Est. value</th><th>Offer</th><th>Days in stage</th><th>Next step</th></tr></thead>
             <tbody>{deals.map((deal) => <tr key={deal.id} className="border-t"><td className="p-3"><Link href={`/assets/${deal.opportunityId}`}>{deal.assetId}</Link></td><td>{deal.ownerName}</td><td>{PIPELINE_STAGES.find((stage) => stage.id === deal.stage)?.label}</td><td className="num">{formatMoney(deal.value, true)}</td><td className="num">{formatMoney(deal.offer, true)}</td><td className="num">{deal.daysInStage}</td><td>{deal.nextAction}</td></tr>)}</tbody>
           </table>
         </div>
       ) : (
         <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-          <div className="flex gap-3 overflow-x-auto pb-4">
+          <div className="flex min-h-0 flex-1 items-start gap-3 overflow-auto pb-4">
             {PIPELINE_STAGES.map((stage) => (
-              <Column key={stage.id} id={stage.id} label={stage.label} deals={deals.filter((deal) => deal.stage === stage.id)} />
+              <Column key={stage.id} id={stage.id} label={stage.label} hint={stage.hint} deals={deals.filter((deal) => deal.stage === stage.id)} />
             ))}
           </div>
         </DndContext>
@@ -51,11 +52,11 @@ export function PipelineBoard({ initial }: { initial: PipelineDeal[] }) {
   );
 }
 
-function Column({ id, label, deals }: { id: string; label: string; deals: PipelineDeal[] }) {
+function Column({ id, label, hint, deals }: { id: string; label: string; hint: string; deals: PipelineDeal[] }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={`w-64 shrink-0 rounded-lg border bg-card/50 p-2 ${isOver ? "border-primary" : ""}`}>
-      <header className="mb-2 flex items-center justify-between px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"><span>{label}</span><span className="num">{deals.length}</span></header>
+      <header className="mb-2 flex items-center justify-between px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground" title={hint}><span>{label}</span><span className="num">{deals.length}</span></header>
       <div className="space-y-2">{deals.map((deal) => <Card key={deal.id} deal={deal} />)}</div>
     </section>
   );
@@ -68,8 +69,8 @@ function Card({ deal }: { deal: PipelineDeal }) {
     <article ref={setNodeRef} style={style} {...listeners} {...attributes} className="cursor-grab rounded-md border bg-card p-3 text-sm shadow-sm active:cursor-grabbing">
       <Link href={`/assets/${deal.opportunityId}`} className="font-medium" onPointerDown={(event) => event.stopPropagation()}>{deal.assetId}</Link>
       <p className="text-xs text-muted-foreground">{deal.ownerName}</p>
-      <p className="num mt-2">{formatMoney(deal.value, true)} · offer {formatMoney(deal.offer, true)}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{deal.daysInStage}d in stage · {deal.nextAction}</p>
+      <p className="num mt-2"><span className="text-muted-foreground">value</span> {formatMoney(deal.value, true)} · <span className="text-muted-foreground">offer</span> {formatMoney(deal.offer, true)}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{deal.daysInStage} days in stage · next: {deal.nextAction}</p>
     </article>
   );
 }

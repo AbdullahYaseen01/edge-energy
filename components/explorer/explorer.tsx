@@ -124,7 +124,7 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
 
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 p-4 lg:p-6">
-      <PageHeader eyebrow="Discover" title="Opportunity Explorer" description={`${rows.length.toLocaleString("en-US")} targets in view. Closed deals are hidden until you include them.`} actions={
+      <PageHeader eyebrow="Discover" title="Opportunity Explorer" description={`${rows.length.toLocaleString("en-US")} targets in view, ranked by score. Closed deals are hidden; untick Hide closed deals in the filters to include them.`} actions={
         <div className="flex gap-2">
           <Button variant={mode === "table" ? "default" : "outline"} size="icon" aria-label="Table view" onClick={() => setMode("table")}><Table2 /></Button>
           <Button variant={mode === "cards" ? "default" : "outline"} size="icon" aria-label="Card view" onClick={() => setMode("cards")}><LayoutGrid /></Button>

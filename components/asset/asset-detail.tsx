@@ -78,7 +78,7 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
         </TabsList>
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-3">
           <div className="surface-card space-y-3 p-4 lg:col-span-2">
-            <h2 className="text-sm font-semibold">Why this screens</h2>
+            <h2 className="text-sm font-semibold">Why this target qualifies</h2>
             <p className="text-sm leading-6 text-muted-foreground">{asset.thesis}</p>
             <ul className="space-y-2">{asset.bullets.map((bullet) => <li key={bullet.text} className="rounded-md border p-3 text-sm"><p>{bullet.text}</p><p className="mt-1 text-xs text-muted-foreground">{bullet.source}</p></li>)}</ul>
           </div>

@@ -6,7 +6,8 @@ import { SampleTag, SourceStamp } from "@/components/shared/source-stamp";
 import type { KpiMetric } from "@/types";
 
 export function KpiCard({ metric }: { metric: KpiMetric }) {
-  const improved = metric.id === "payout" ? metric.delta >= 0 : metric.delta >= 0;
+  // Payout is months to earn the price back, so a drop is the improvement.
+  const improved = metric.id === "payout" ? metric.delta <= 0 : metric.delta >= 0;
   const Icon = metric.delta >= 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <Link href={metric.href} className="surface-card lift-card group flex min-h-[148px] flex-col justify-between p-4">

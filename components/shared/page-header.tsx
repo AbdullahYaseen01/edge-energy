@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Inbox } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHelp } from "@/components/shared/page-help";
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: { label: string; onClick?: () => void; href?: string } }) {
   return (
@@ -38,6 +39,7 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
         {eyebrow ? <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-accent">{eyebrow}</p> : null}
         <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
         {description ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
+        <PageHelp />
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

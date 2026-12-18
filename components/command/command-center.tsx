@@ -9,6 +9,7 @@ import { ConfidenceBadge } from "@/components/shared/confidence-badge";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { SourceStamp } from "@/components/shared/source-stamp";
 import { ScoreRing } from "@/components/shared/indicators";
+import { PageHelp } from "@/components/shared/page-help";
 import { ASSET_TYPE_META, BASIN_META } from "@/lib/constants";
 import { formatMoney, formatPct, formatRelativeTime, formatShortPlace } from "@/lib/format";
 import type { CommandCenterData } from "@/types";
@@ -30,11 +31,12 @@ export function CommandCenter({ data }: { data: CommandCenterData }) {
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#b8fff3]">Welcome back, Nathan</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Command Center</h1>
           <p className="mt-2 text-sm text-white/80">
-            AI found {data.newQualified24h} new qualified {data.newQualified24h === 1 ? "opportunity" : "opportunities"} in the last 24 hours. Review them before the morning outreach queue.
+            AI found {data.newQualified24h} new qualified {data.newQualified24h === 1 ? "opportunity" : "opportunities"} in the last 24 hours. They are already counted in Qualified opportunities below. Review them before approving outreach.
           </p>
           <Link href="/opportunities" className="mt-4 inline-flex h-9 items-center rounded-md bg-brand px-3 text-sm font-semibold text-brand-ink">Review new targets</Link>
         </div>
       </motion.section>
+      <div className="-mt-3"><PageHelp /></div>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7" aria-label="Key metrics">
         {data.kpis.map((metric, index) => (
@@ -50,7 +52,7 @@ export function CommandCenter({ data }: { data: CommandCenterData }) {
         </ChartCard>
         <div className="surface-card xl:col-span-2">
           <div className="flex items-center justify-between px-4 pt-4">
-            <h2 className="text-sm font-semibold">Top 10 opportunities</h2>
+            <div><h2 className="text-sm font-semibold">Top 10 opportunities</h2><p className="text-[11px] text-muted-foreground">Ring = score out of 99 (70+ qualifies) · value · IRR · confidence</p></div>
             <Link href="/opportunities" className="text-xs text-muted-foreground hover:text-foreground">View all</Link>
           </div>
           <ol className="divide-y divide-border">
