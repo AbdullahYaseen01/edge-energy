@@ -359,7 +359,7 @@ export interface PricePoint {
 
 export interface SearchItem {
   id: string;
-  group: "Opportunities" | "Owners" | "Wells" | "Counties" | "Operators";
+  group: "Opportunities" | "Owners" | "Wells" | "Leases" | "Counties" | "Operators";
   label: string;
   hint: string;
   href: string;

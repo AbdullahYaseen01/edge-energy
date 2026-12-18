@@ -1,0 +1,1 @@
+CREATE INDEX "wells_lease_idx" ON "wells" USING btree ("lease_id");

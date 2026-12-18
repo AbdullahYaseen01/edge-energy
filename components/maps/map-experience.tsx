@@ -33,7 +33,9 @@ function DeckOverlay(props: ConstructorParameters<typeof MapboxOverlay>[0]) {
   return null;
 }
 
-export function MapExperience({ opportunities, wells: mockWells, basin, highlightApi, live = false }: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string; live?: boolean }) {
+export interface MapFocus { longitude: number; latitude: number; zoom: number }
+
+export function MapExperience({ opportunities, wells: mockWells, basin, highlightApi, focus, live = false }: { opportunities: OpportunitySummary[]; wells: Well[]; basin: BasinId | "all"; highlightApi?: string; focus?: MapFocus; live?: boolean }) {
   const mapRef = useRef<MapRef>(null);
   const [bbox, setBbox] = useState<Bbox | null>(null);
   const { wells: liveWells, points, outlines } = useLiveLayers(live, bbox);
@@ -48,7 +50,9 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
     const timer = window.setInterval(() => setPulse((value) => (value + 1) % 30), 60);
     return () => window.clearInterval(timer);
   }, [live]);
-  const initial = viewForBasin(basin);
+  // A search result opens the map on its spot; otherwise the map opens on the basin.
+  const initial = focus ?? viewForBasin(basin);
+  const skipBasinFly = useRef(Boolean(focus));
   const [view, setView] = useState({ longitude: initial.longitude, latitude: initial.latitude, zoom: initial.zoom });
   const [basemap, setBasemap] = useState<BasemapId>("bright");
   const [opacity, setOpacity] = useState(0.9);
@@ -60,6 +64,10 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
   const [closed, setClosed] = useState(false);
 
   useEffect(() => {
+    if (skipBasinFly.current) {
+      skipBasinFly.current = false;
+      return;
+    }
     const next = viewForBasin(basin);
     mapRef.current?.flyTo({ center: [next.longitude, next.latitude], zoom: next.zoom, duration: 700 });
   }, [basin]);
@@ -68,7 +76,8 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
     if (!highlightApi) return;
     const well = wells.find((item) => item.api === highlightApi);
     if (!well) return;
-    mapRef.current?.flyTo({ center: [well.lng, well.lat], zoom: 11, duration: 700 });
+    // Never zoom out from a closer view (a search result opens at zoom 13); a wider view reloads thousands of wells.
+    mapRef.current?.flyTo({ center: [well.lng, well.lat], zoom: Math.max(mapRef.current.getZoom(), 11), duration: 700 });
     setSelected(well);
   }, [highlightApi, wells]);
 
@@ -179,7 +188,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
       ) : null}
 
       {selected && "assetId" in selected ? (
-        <aside className="glass-panel absolute right-4 top-4 w-[320px] space-y-3 p-4">
+        <aside className="glass-panel absolute right-14 top-4 w-[320px] space-y-3 p-4">
           <p className="text-xs text-muted-foreground">Opportunity</p>
           <h2 className="text-lg font-semibold">{selected.assetId}</h2>
           <p className="text-sm text-muted-foreground">{selected.legalDescription}</p>
@@ -189,7 +198,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
         </aside>
       ) : null}
       {selected && "api" in selected ? (
-        <aside className="glass-panel absolute right-4 top-4 w-[320px] space-y-2 p-4">
+        <aside className="glass-panel absolute right-14 top-4 w-[320px] space-y-2 p-4">
           <p className="text-xs text-muted-foreground">Well · {WELL_STATUS_META[selected.status].label}</p>
           <h2 className="font-semibold">{selected.name}</h2>
           <p className="num text-sm">{selected.api}</p>

@@ -41,7 +41,7 @@ export function CommandPalette() {
       <Command shouldFilter={false}>
         <CommandInput placeholder="Owners, API numbers, leases, counties, operators" value={query} onValueChange={setQuery} />
         <CommandList>
-          <CommandEmpty>No matches in the current book.</CommandEmpty>
+          <CommandEmpty>No matches. Try an API number, lease, operator or county.</CommandEmpty>
           {Object.entries(groups).map(([group, entries]) => (
             <CommandGroup key={group} heading={group}>
               {entries.map((item) => (

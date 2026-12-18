@@ -50,17 +50,34 @@ export async function getOperator(id: string) {
   const db = getDb();
   const [operator] = await db.execute(sql`SELECT id::text AS "id", name, normalized_name AS "normalizedName", regulatory_ids AS "regulatoryIds", updated_at AS "updatedAt" FROM operators WHERE id = ${id}::uuid`);
   if (!operator) return null;
-  const [stats, aliases, permits] = await Promise.all([
+  const [stats, aliases, permits, counties] = await Promise.all([
     db.execute(sql`SELECT status::text AS status, count(*)::int AS n FROM wells WHERE operator_id = ${id}::uuid GROUP BY status`),
     db.execute(sql`SELECT alias, source FROM operator_aliases WHERE operator_id = ${id}::uuid ORDER BY alias`),
     db.execute(sql`SELECT ${PERMIT_COLUMNS} ${PERMIT_FROM} WHERE p.operator_id = ${id}::uuid ORDER BY p.approved_date DESC NULLS LAST LIMIT 25`),
+    db.execute(sql`
+      SELECT w.county_fips AS fips, c.name, c.state_code AS state, count(*)::int AS wells,
+        count(*) FILTER (WHERE w.status = 'producing')::int AS producing,
+        ST_X(ST_Centroid(ST_Collect(w.surface))) AS lng, ST_Y(ST_Centroid(ST_Collect(w.surface))) AS lat
+      FROM wells w LEFT JOIN counties_parishes c ON c.fips = w.county_fips
+      WHERE w.operator_id = ${id}::uuid GROUP BY w.county_fips, c.name, c.state_code ORDER BY wells DESC LIMIT 12`),
   ]);
   return {
     ...operator,
+    id: String(operator.id),
+    name: String(operator.name),
     updatedAt: operator.updatedAt instanceof Date ? operator.updatedAt.toISOString() : String(operator.updatedAt),
     wellsByStatus: Object.fromEntries(stats.map((row) => [String(row.status), Number(row.n)])),
     aliases: aliases.map((row) => ({ alias: String(row.alias), source: String(row.source) })),
     recentPermits: permits.map(toPermit),
+    counties: counties.map((row) => ({
+      fips: String(row.fips),
+      name: row.name == null ? String(row.fips) : String(row.name),
+      state: row.state == null ? null : String(row.state),
+      wells: Number(row.wells),
+      producing: Number(row.producing),
+      lng: row.lng == null ? null : Number(row.lng),
+      lat: row.lat == null ? null : Number(row.lat),
+    })),
   };
 }
 

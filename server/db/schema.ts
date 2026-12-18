@@ -235,6 +235,7 @@ export const wells = pgTable("wells", {
 }, (t) => [
   index("wells_operator_idx").on(t.operatorId),
   index("wells_county_idx").on(t.countyFips),
+  index("wells_lease_idx").on(t.leaseId),
   index("wells_basin_status_idx").on(t.basinSlug, t.status),
   index("wells_spud_idx").on(t.spudDate),
   index("wells_surface_gist").using("gist", t.surface),

@@ -9,6 +9,7 @@ import { getSession, roleAllows } from "@/server/auth";
 import { realDataEnabled } from "@/server/env";
 import * as real from "@/server/data/real";
 import * as agents from "@/server/services/agents";
+import { searchReal } from "@/server/services/search";
 import { listDataSources } from "@/server/services/sources";
 import type {
   AgentInfo,
@@ -233,11 +234,15 @@ export async function getPrices(): Promise<PricePoint[]> {
   return getWorld().dailyPrices;
 }
 
-export async function searchGlobal(query: string): Promise<SearchItem[]> {
+export async function searchGlobal(query: string, { owners = false }: { owners?: boolean } = {}): Promise<SearchItem[]> {
   const q = query.trim().toLowerCase();
   const items = searchItems();
   if (!q) return items.filter((item) => item.group === "Opportunities").slice(0, 6);
-  return items.filter((item) => item.keywords.includes(q) || item.label.toLowerCase().includes(q)).slice(0, 24);
+  const sample = items.filter((item) => item.keywords.includes(q) || item.label.toLowerCase().includes(q));
+  if (!realDataEnabled()) return sample.slice(0, 24);
+  // Real records first. The sample book's wells, operators, counties and people are fictional, so only its opportunities stay.
+  const opportunities = sample.filter((item) => item.group === "Opportunities").slice(0, 5).map((item) => ({ ...item, hint: `${item.hint} · sample` }));
+  return [...(await searchReal(query, { owners })), ...opportunities];
 }
 
 export async function getNotifications(): Promise<AppNotification[]> {
