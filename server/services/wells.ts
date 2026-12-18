@@ -118,7 +118,10 @@ export async function getProduction(entity: string): Promise<ProductionPoint[]> 
   const [type, key] = entity.split(":") as [string, string];
   const rows = await getDb().execute(sql`
     SELECT to_char(month, 'YYYY-MM') AS "month", oil_bbl AS "oilBbl", gas_mcf AS "gasMcf", water_bbl AS "waterBbl", days_produced AS "daysProduced"
-    FROM production_monthly WHERE entity_type = ${type} AND entity_key = ${key} ORDER BY month`);
+    FROM production_monthly WHERE entity_type = ${type} AND entity_key = ${key}
+      -- Months after the last statewide report are not yet reported, not zero.
+      AND month <= (SELECT max(month) FROM production_monthly WHERE entity_type = ${type} AND (oil_bbl > 0 OR gas_mcf > 0))
+    ORDER BY month`);
   return rows.map((row) => ({
     month: String(row.month),
     oilBbl: Number(row.oilBbl),

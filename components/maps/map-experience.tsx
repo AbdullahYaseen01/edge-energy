@@ -151,7 +151,7 @@ export function MapExperience({ opportunities, wells: mockWells, basin, highligh
           <p className="text-[11px] text-muted-foreground" aria-live="polite">
             {points.isError
               ? <span className="text-risk">Couldn't load wells for this view. <button type="button" className="underline" onClick={() => points.refetch()}>Retry</button></span>
-              : points.isFetching
+              : points.isFetching || points.isPending
                 ? "Loading wells for this view…"
                 : wells.length === 0
                   ? "No wells or permits in this view yet. Pan to a configured county or run ingestion."

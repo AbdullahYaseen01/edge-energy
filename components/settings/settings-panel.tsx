@@ -16,7 +16,7 @@ export function SettingsPanel() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 lg:p-6">
-      <PageHeader eyebrow="System" title="Settings" description="Appearance and alert preferences for this browser. Sign-in arrives with the real API." />
+      <PageHeader eyebrow="System" title="Settings" description="Appearance and alert preferences for this browser. The desk signs in with a PIN." />
       <section className="surface-card p-4">
         <h2 className="font-semibold">Profile</h2>
         <p className="mt-1 text-sm">Nathan · Director of Acquisitions</p>

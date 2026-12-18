@@ -11,9 +11,10 @@ export function SourceStamp({ provenance }: { provenance?: Provenance }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button type="button" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
+        <button type="button" suppressHydrationWarning className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
           <Database className="h-3 w-3" />
-          {provenance.asOf ? `Updated ${formatRelativeTime(provenance.asOf)}` : "Not synced yet"}
+          {/* Real sync times: measure from now, not the sample book's fixed date. */}
+          {provenance.asOf ? `Updated ${formatRelativeTime(provenance.asOf, Date.now())}` : "Not synced yet"}
         </button>
       </TooltipTrigger>
       <TooltipContent>
@@ -31,7 +32,7 @@ export function SampleTag() {
       <TooltipTrigger asChild>
         <span className="inline-flex items-center rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Sample</span>
       </TooltipTrigger>
-      <TooltipContent>Mock value. The real source arrives in Weeks 3–4.</TooltipContent>
+      <TooltipContent>Sample value. No real source is connected for this figure yet.</TooltipContent>
     </Tooltip>
   );
 }

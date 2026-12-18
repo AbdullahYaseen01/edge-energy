@@ -28,7 +28,7 @@ export default async function Page() {
               <tr key={source.id} className="border-t align-top">
                 <td className="p-3"><p className="font-medium">{source.name}</p><p className="text-xs text-muted-foreground">{source.coverage}</p></td>
                 <td><StatusPill tone={source.status === "healthy" ? "positive" : source.status === "delayed" ? "pending" : "risk"}>{source.status}</StatusPill></td>
-                <td>{Date.parse(source.lastSync) > 0 ? formatRelativeTime(source.lastSync) : "Never"}</td>
+                <td>{Date.parse(source.lastSync) > 0 ? formatRelativeTime(source.lastSync, Date.now()) : "Never"}</td>
                 <td className="num">{source.recordCount.toLocaleString("en-US")}</td>
                 <td className="num">{source.freshnessHours}h</td>
                 <td className="num">{source.errorCount}</td>

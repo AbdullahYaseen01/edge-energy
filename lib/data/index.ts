@@ -282,8 +282,8 @@ export async function getCommandCenter(query: GlobalQuery): Promise<CommandCente
   const last = prices.at(-1);
   const first = prices[0];
   const realKpis: KpiMetric[] = [
-    { ...kpi("permits30", "New permits (30 days)", headline.permits30.toLocaleString("en-US"), headline.permits30, change(headline.permits30, headline.permitsPrior), "vs prior 30 days", permitSeries.slice(-12).map((week) => week.haynesville + week.permian + week.eagleFord + week.barnett), "high", "Drilling permits approved in the configured counties and parishes.", "/map"), provenance: permits },
-    { ...kpi("producing", "Producing wells", headline.producing.toLocaleString("en-US"), headline.producing, 0, "in scope", [], "high", "Wells whose latest regulatory status is producing.", "/map"), provenance: permits },
+    { ...kpi("permits30", "New permits (30 days)", headline.permits30.toLocaleString("en-US"), headline.permits30, headline.comparable ? change(headline.permits30, headline.permitsPrior) : 0, headline.comparable ? "vs prior 30 days" : "trend after 60 days of loads", permitSeries.slice(-12).map((week) => week.haynesville + week.permian + week.eagleFord + week.barnett), "high", "Drilling permits approved in the configured counties and parishes.", "/map"), provenance: permits },
+    { ...kpi("producing", "Producing wells", headline.producing.toLocaleString("en-US"), headline.producing, 0, "Texas wells in scope", [], "high", "Wells whose latest regulatory status is producing.", "/map"), provenance: permits },
     { ...kpi("wti", "WTI spot", last ? `$${last.wti.toFixed(2)}` : "—", last?.wti ?? 0, last && first ? change(last.wti, first.wti) : 0, "30-day change", prices.map((point) => point.wti), "high", `Henry Hub ${last ? `$${last.hh.toFixed(2)}` : "—"}/MMBtu on the same day.`, "/market"), provenance: priceSource },
   ];
   return {

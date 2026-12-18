@@ -23,11 +23,16 @@ export function KpiCard({ metric }: { metric: KpiMetric }) {
       <div className="mt-3 flex items-end justify-between gap-3">
         <div>
           <p className="num text-2xl font-semibold tracking-tight">{metric.value}</p>
-          <p className={`mt-1 flex items-center gap-1 text-xs ${improved ? "text-positive" : "text-risk"}`}>
-            <Icon className="h-3.5 w-3.5" />
-            <span className="num">{metric.delta > 0 ? "+" : ""}{metric.delta.toFixed(1)}%</span>
-            <span className="text-muted-foreground">{metric.deltaLabel}</span>
-          </p>
+          {metric.provenance && metric.delta === 0 ? (
+            // A real figure with nothing to compare against: no arrow, no "0.0%".
+            <p className="mt-1 text-xs text-muted-foreground">{metric.deltaLabel}</p>
+          ) : (
+            <p className={`mt-1 flex items-center gap-1 text-xs ${improved ? "text-positive" : "text-risk"}`}>
+              <Icon className="h-3.5 w-3.5" />
+              <span className="num">{metric.delta > 0 ? "+" : ""}{metric.delta.toFixed(1)}%</span>
+              <span className="text-muted-foreground">{metric.deltaLabel}</span>
+            </p>
+          )}
         </div>
         <Sparkline values={metric.spark} positive={improved} />
       </div>

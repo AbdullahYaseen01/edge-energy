@@ -22,7 +22,7 @@ export function OwnerDesk({ owners, profile }: { owners: OwnerListItem[]; profil
         <input className="mb-3 h-9 w-full rounded-md border bg-card px-2 text-sm" placeholder="Search owners" value={query} onChange={(event) => setQuery(event.target.value)} />
         <ul className="max-h-[70vh] space-y-1 overflow-auto">
           {filtered.map((owner) => (
-            <li key={owner.id}><Link href={`/owners/${owner.id}`} className={`block rounded-md px-2 py-2 text-sm hover:bg-muted ${profile?.owner.id === owner.id ? "bg-muted" : ""}`}><span className="font-medium">{owner.name}</span><span className="block text-xs text-muted-foreground">{owner.opportunityCount} interests · {owner.verification}</span></Link></li>
+            <li key={owner.id}><Link href={`/owners/${owner.id}`} className={`block rounded-md px-2 py-2 text-sm hover:bg-muted ${profile?.owner.id === owner.id ? "bg-muted" : ""}`}><span className="font-medium">{owner.name}</span><span className="block text-xs text-muted-foreground">{owner.opportunityCount} {owner.opportunityCount === 1 ? "interest" : "interests"} · {owner.verification}</span></Link></li>
           ))}
         </ul>
       </aside>

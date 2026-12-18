@@ -113,7 +113,8 @@ export async function realOperators(basin: BasinId | "all") {
 export async function realCountyPerformance(basin: BasinId | "all") {
   const filter = basin === "all" ? sql`TRUE` : sql`c.basin_slug = ${basin}`;
   const rows = await getDb().execute(sql`
-    WITH latest AS (SELECT max(month) AS m FROM production_monthly WHERE entity_type = 'lease'),
+    -- RRC lists the newest months before operators report them, with zero volumes; use the last month with any volume.
+    WITH latest AS (SELECT max(month) AS m FROM production_monthly WHERE entity_type = 'lease' AND (oil_bbl > 0 OR gas_mcf > 0)),
     lease_county AS (SELECT DISTINCT ON (lease_id) lease_id, county_fips FROM wells WHERE lease_id IS NOT NULL),
     vol AS (
       SELECT lc.county_fips, sum(p.oil_bbl) AS oil, sum(p.gas_mcf) AS gas
@@ -145,6 +146,13 @@ export async function realHeadline() {
   const [row] = await getDb().execute(sql`
     SELECT (SELECT count(*)::int FROM permits WHERE approved_date >= current_date - 30) AS permits30,
            (SELECT count(*)::int FROM permits WHERE approved_date >= current_date - 60 AND approved_date < current_date - 30) AS permits_prior,
-           (SELECT count(*)::int FROM wells WHERE status = 'producing') AS producing`);
-  return { permits30: Number(row?.permits30 ?? 0), permitsPrior: Number(row?.permits_prior ?? 0), producing: Number(row?.producing ?? 0) };
+           (SELECT count(*)::int FROM wells WHERE status = 'producing') AS producing,
+           -- Permits arrive one daily file at a time, so a 30-vs-30-day comparison needs 60 days of loads.
+           (SELECT min(created_at) <= now() - interval '60 days' FROM permits) AS comparable`);
+  return {
+    permits30: Number(row?.permits30 ?? 0),
+    permitsPrior: Number(row?.permits_prior ?? 0),
+    producing: Number(row?.producing ?? 0),
+    comparable: Boolean(row?.comparable),
+  };
 }

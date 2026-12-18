@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { ASSET_TYPE_META } from "@/lib/constants";
@@ -53,12 +53,14 @@ export function ValuationStudio({ assets, initial }: { assets: OpportunitySummar
             <Case title="Base" result={base} highlight />
             <Case title="Bull" result={bull} />
           </div>
-          <div className="surface-card h-72 p-3">
+          <div className="surface-card flex h-80 flex-col p-3">
+            <h3 className="mb-2 text-sm font-semibold">Monthly net cash flow, first 60 months ($)</h3>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={base.chart.map((point, index) => ({ month: point.month, base: point.base, bull: bull.chart[index]?.base ?? 0, bear: bear.chart[index]?.base ?? 0 }))}>
-                <XAxis dataKey="month" hide />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} interval={11} tickFormatter={(month: number) => `M${month}`} />
+                <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+                <Tooltip labelFormatter={(month) => `Month ${month}`} formatter={(value) => `$${Number(value).toLocaleString("en-US")}`} contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))" }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Area dataKey="base" stroke="#ff8a3d" fill="#ff8a3d" fillOpacity={0.2} name="Base" />
                 <Area dataKey="bull" stroke="#2dd4bf" fill="transparent" name="Bull" />
                 <Area dataKey="bear" stroke="#fb7185" fill="transparent" name="Bear" />

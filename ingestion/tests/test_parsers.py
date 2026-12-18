@@ -168,6 +168,7 @@ G}06}281234}202609}172345}COMSTOCK OIL & GAS, LLC}BOSWELL UNIT}0}410000}120}
 O}08}041234}202609}999001}DIAMONDBACK E&P LLC}SCHARBAUER}9100}0}0}15200
 O}08}41234}201801}999001}DIAMONDBACK E&P LLC}SCHARBAUER}1}1}1}1
 O}08}41235}202609}999001}DIAMONDBACK E&P LLC}OUT OF SCOPE}5}5}5}5
+O}08}041234}202610}999001}DIAMONDBACK E&P LLC}SCHARBAUER}}}}
 G}06}281234}short row
 """
 
@@ -177,6 +178,7 @@ def test_pdq_dsv_links_wells_to_leases_and_sums_volumes() -> None:
     assert links == {"4236512345": "G-06-281234", "4232900042": "O-08-41234"}
     months = list(parse_lease_cycle(read_dsv(io.StringIO(LEASE_CYCLE)), set(links.values()), "201901"))
     by_key = {(month.lease_key, month.month): month for month in months}
+    # October is listed but unreported (blank volumes): it must not load as a month of zero production.
     assert set(by_key) == {("G-06-281234", date(2026, 9, 1)), ("O-08-41234", date(2026, 9, 1))}
     gas = by_key[("G-06-281234", date(2026, 9, 1))]
     assert (gas.oil_bbl, gas.gas_mcf) == (120.0, 410000.0)  # condensate counts as oil

@@ -94,6 +94,16 @@ PRODUCTION_SQL = """WITH touch AS (
    RETURNING (xmax = 0) AS inserted"""
 
 
+# The well layers carry no operator and many permits carry no coordinates. Fill both from rows we already hold:
+# a well's operator is its lease's current operator, and a permit without a position sits on its well's surface point.
+LINK_SQL = (
+    """UPDATE wells w SET operator_id = l.operator_id FROM leases l
+       WHERE w.lease_id = l.id AND l.operator_id IS NOT NULL AND w.operator_id IS DISTINCT FROM l.operator_id""",
+    """UPDATE permits p SET location = w.surface FROM wells w
+       WHERE p.api10 = w.api10 AND p.location IS NULL AND w.surface IS NOT NULL""",
+)
+
+
 class TxRrcConnector(BaseConnector[Row, Row]):
     name = "tx_rrc"
     parser_version = "tx-rrc-v1"
@@ -237,6 +247,8 @@ class TxRrcConnector(BaseConnector[Row, Row]):
             batch.append(row)
         if batch:
             self._load_batch(conn, batch, source_record_id)
+        for statement in LINK_SQL:
+            conn.execute(statement)
 
     def _load_batch(self, conn: Conn, batch: list[Row], source_id: str) -> None:
         """Send same-type rows as one pipelined executemany; Supabase is a round trip away, so per-row

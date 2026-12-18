@@ -241,6 +241,9 @@ def parse_lease_cycle(rows: Iterable[dict[str, str]], leases: set[str], since: s
         month = month_start(cycle)
         if month is None:
             continue
+        volumes = [row.get(field, "").strip() for field in ("LEASE_OIL_PROD_VOL", "LEASE_COND_PROD_VOL", "LEASE_GAS_PROD_VOL", "LEASE_CSGD_PROD_VOL")]
+        if not any(volumes):
+            continue  # the operator has not reported this month yet; a blank is not a zero
         yield LeaseMonth(
             lease_key=key,
             month=month,
