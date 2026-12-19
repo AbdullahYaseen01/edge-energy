@@ -1,0 +1,31 @@
+# Week 4 contact discovery settings. No paid provider is integrated yet: every category uses the deterministic mock.
+# Provider names are looked up in agents/contacts/providers.py (REGISTRY); add a real provider there, then name it here.
+
+providers:
+  skip_trace: [mock] # a list: results from several skip-trace providers are cross-checked for agreement
+  address: mock # CASS standardization + deliverability + NCOA moved flag
+  phone: mock # line type (mobile/landline/voip) + validity
+  email: mock # deliverable / risky / invalid
+  national_dnc: mock # always answers not_scrubbed; a real scrub needs a National DNC Registry SAN (see CONTACTS_COMPLIANCE.md)
+
+# PLACEHOLDER prices in USD per call, used for budgeting and the cost report until the client picks providers from the shortlist.
+mock_costs:
+  skip_trace: 0.15
+  address: 0.01
+  phone: 0.008
+  email: 0.005
+
+budgets:
+  per_day_usd: 10.0 # lookups stop for the rest of the UTC day once the next call would pass this
+  per_month_usd: 150.0
+
+# Stored on every contact row. Counsel must confirm the wording against each provider's terms (GLBA/DPPA permissible purpose).
+permissible_use: >-
+  Locate owners of record of mineral and royalty interests, and heirs of deceased owners, to make an offer to purchase
+  those interests. Not used for credit, employment, insurance, housing or tenant decisions. Pending counsel review.
+
+verification:
+  verified_at: 0.75 # confidence at or above this is `verified`
+  likely_at: 0.45 # at or above this is `likely`; below is `unverified`
+  fresh_days: 365 # last seen within this many days counts as recent
+  stale_days: 1095 # last seen within this many days counts partly; older counts nothing

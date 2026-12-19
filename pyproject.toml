@@ -18,19 +18,19 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["mypy>=1.10", "pytest>=8.2", "ruff>=0.5", "types-pyyaml"]
+dev = ["mypy>=1.10", "pytest>=8.2", "ruff>=0.5", "types-pyyaml", "hypothesis>=6.100", "numpy-financial>=1.0"]
 
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["ingestion*", "agents*"]
+include = ["ingestion*", "agents*", "engine*"]
 
 [tool.ruff]
 line-length = 160
 target-version = "py311"
-include = ["ingestion/**/*.py", "agents/**/*.py"]
+include = ["ingestion/**/*.py", "agents/**/*.py", "engine/**/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
@@ -38,13 +38,14 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 "ingestion/tests/*" = ["E501"]
 "agents/tests/*" = ["E501"]  # fixture rows mirror real file headers
+"engine/tests/*" = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"
-packages = ["ingestion", "agents"]
+packages = ["ingestion", "agents", "engine"]
 strict = true
 ignore_missing_imports = true
-exclude = ["ingestion/tests/", "agents/tests/"]
+exclude = ["ingestion/tests/", "agents/tests/", "engine/tests/"]
 
 [tool.pytest.ini_options]
-testpaths = ["ingestion/tests", "agents/tests"]
+testpaths = ["ingestion/tests", "agents/tests", "engine/tests"]

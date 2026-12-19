@@ -12,6 +12,7 @@ import { Timeline } from "@/components/shared/chart-card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EngineProduction, EngineValuation, ScoreBreakdown, StatusBadge } from "@/components/asset/engine-panels";
 import { ASSET_TYPE_META, BASIN_META, WELL_STATUS_META } from "@/lib/constants";
 import { formatAcres, formatDate, formatDecimal, formatMoney, formatNumber, formatPct, formatPlace, signalLabel } from "@/lib/format";
 import { npv, projectAsset } from "@/lib/valuation";
@@ -67,9 +68,10 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
       <div className="mb-4 flex flex-wrap items-center gap-4">
         <ScoreRing score={asset.score} size={64} />
         <div className="text-sm">
-          <p className="font-medium">{asset.operator} · {asset.formation}</p>
+          <p className="font-medium">{asset.operator}{asset.formation ? ` · ${asset.formation}` : ""}</p>
           <p className="text-muted-foreground">{ASSET_TYPE_META[asset.assetType].label} · {asset.producing ? "Producing" : "Undeveloped"}</p>
         </div>
+        {asset.status ? <StatusBadge status={asset.status} /> : null}
         <ConfidenceBadge level={asset.confidence.level} sources={asset.confidence.sources} note={`As of ${formatDate(asset.confidence.asOf)}`} />
       </div>
       <Tabs defaultValue={initialTab}>
@@ -77,7 +79,8 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
           {["overview", "ownership", "production", "valuation", "activity", "documents", "audit"].map((tab) => <TabsTrigger key={tab} value={tab} className="capitalize">{tab}</TabsTrigger>)}
         </TabsList>
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-3">
-          <div className="surface-card space-y-3 p-4 lg:col-span-2">
+          {asset.engine ? <div className="lg:col-span-2"><ScoreBreakdown asset={asset} /></div> : null}
+          <div className={`surface-card space-y-3 p-4 lg:col-span-2 ${asset.engine ? "hidden" : ""}`}>
             <h2 className="text-sm font-semibold">Why this target qualifies</h2>
             <p className="text-sm leading-6 text-muted-foreground">{asset.thesis}</p>
             <ul className="space-y-2">{asset.bullets.map((bullet) => <li key={bullet.text} className="rounded-md border p-3 text-sm"><p>{bullet.text}</p><p className="mt-1 text-xs text-muted-foreground">{bullet.source}</p></li>)}</ul>
@@ -96,6 +99,7 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
         <TabsContent value="ownership" className="grid gap-4 lg:grid-cols-2">
           <div className="surface-card p-4">
             <h2 className="mb-3 text-sm font-semibold">Ownership chain</h2>
+            {asset.chain.length === 0 ? <p className="text-sm text-muted-foreground">Owners are not traced yet. The title agents fill this in from county deed and probate records. Until then the lease is valued for a reference interest.</p> : null}
             <ul className="space-y-3">
               {asset.chain.map((node) => (
                 <li key={node.id} className="rounded-md border p-3" style={{ marginLeft: node.parentId ? 16 : 0 }}>
@@ -120,7 +124,7 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
           </div>
         </TabsContent>
         <TabsContent value="production" className="space-y-4">
-          {asset.producing ? (
+          {asset.engine ? <EngineProduction asset={asset} /> : asset.producing ? (
             <ChartCard title="Monthly production" description="Gross well volumes allocated to this package. Net cash uses the month's price, NRI, and a 6% netback deduction.">
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
@@ -138,7 +142,7 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
               </div>
             </ChartCard>
           ) : <p className="surface-card p-6 text-sm text-muted-foreground">No reported production. The valuation uses a risked development case based on offset initial rates, delayed {asset.economics.delayMonths} months.</p>}
-          <ChartCard title="Fitted decline" description="Arps hyperbolic. P10 is a slower decline, P90 a faster one. Bands do not cross the P50 case.">
+          {asset.engine ? null : <ChartCard title="Fitted decline" description="Arps hyperbolic. P10 is a slower decline, P90 a faster one. Bands do not cross the P50 case.">
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={forecast}>
@@ -152,7 +156,7 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </ChartCard>
+          </ChartCard>}
           <div className="surface-card overflow-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs uppercase text-muted-foreground"><tr><th className="p-3">Well</th><th>API</th><th>Status</th><th>Recent oil</th><th>Recent gas</th></tr></thead>
@@ -165,6 +169,7 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
           </div>
         </TabsContent>
         <TabsContent value="valuation" className="space-y-4">
+          {asset.engine ? <EngineValuation asset={asset} /> : <>
           <div className="grid gap-3 sm:grid-cols-4">
             <Stat label="PV10" value={formatMoney(asset.pv10)} />
             <Stat label="PV15" value={formatMoney(asset.pv15)} />
@@ -179,21 +184,30 @@ export function AssetDetail({ asset, initialTab }: { asset: OpportunityDetail; i
             <Sensitivity asset={asset} />
           </div>
           <Button asChild variant="outline"><Link href={`/valuation?asset=${asset.id}`}>Open in Valuation Studio</Link></Button>
+          </>}
         </TabsContent>
         <TabsContent value="activity" className="grid gap-4 lg:grid-cols-2">
           <div className="surface-card p-4">
             <h2 className="mb-2 text-sm font-semibold">Nearby wells</h2>
+            {asset.nearby.length === 0 ? <p className="text-sm text-muted-foreground">Open the <Link className="text-primary underline" href={`/map?lat=${asset.lat}&lng=${asset.lng}&zoom=12`}>map</Link> to see permits and wells around this lease.</p> : null}
             <ul className="space-y-2 text-sm">
               {asset.nearby.map((well) => <li key={well.id} className="flex justify-between gap-3 border-b py-2"><span>{well.name}<span className="block text-xs text-muted-foreground">{well.api} · {well.operator}</span></span><span className="text-right text-xs">{WELL_STATUS_META[well.status].label}<span className="num block">{well.distanceMiles.toFixed(1)} mi</span></span></li>)}
             </ul>
           </div>
-          <div className="surface-card p-4 text-sm">
+          {asset.engine ? (
+            <div className="surface-card p-4 text-sm">
+              <h2 className="mb-2 font-semibold">Wells on this lease</h2>
+              <p>{asset.wellCount} {asset.wellCount === 1 ? "well reports" : "wells report"} to this lease. {asset.scoreParts.nearestPermitMiles === 0 ? "There are recent drilling permits on the lease." : "No recent drilling permits on the lease."}</p>
+              <p className="mt-3 text-muted-foreground">Permit activity feeds the momentum part of the score. The Production tab lists each well.</p>
+            </div>
+          ) : <div className="surface-card p-4 text-sm">
             <h2 className="mb-2 font-semibold">Offset performance</h2>
             <p>{asset.offset.wellCount} producing wells inside 12 miles average {formatNumber(asset.offset.avgOilBblPerDay, 0)} bbl/d oil and {formatNumber(asset.offset.avgGasMcfPerDay, 0)} mcf/d gas on the latest month in the file.</p>
             <p className="mt-3 text-muted-foreground">Nearest permit or drill: {asset.nearestPermitMiles.toFixed(1)} miles.</p>
-          </div>
+          </div>}
         </TabsContent>
         <TabsContent value="documents" className="grid gap-4 lg:grid-cols-[280px_1fr]">
+          {asset.documents.length === 0 ? <p className="surface-card p-6 text-sm text-muted-foreground lg:col-span-2">No recorded documents are linked to this lease yet. Deeds, leases, and probate filings appear here once the document agents find them.</p> : null}
           <ul className="space-y-2">{asset.documents.map((item) => <li key={item.id}><button type="button" onClick={() => setDocId(item.id)} className={`w-full rounded-md border p-3 text-left text-sm ${item.id === doc?.id ? "border-primary" : ""}`}><span className="font-medium">{item.title}</span><span className="block text-xs text-muted-foreground">{item.source} · {formatDate(item.date)} · {item.pages} pages</span></button></li>)}</ul>
           {doc ? (
             <div className="surface-card p-6">

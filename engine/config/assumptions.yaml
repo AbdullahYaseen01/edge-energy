@@ -1,0 +1,81 @@
+# Valuation engine assumptions. Every number the engine uses lives here or in tax_rules.yaml, never in code.
+# Changing a value changes inputs_hash, so the next run writes a new valuation instead of overwriting history.
+version: 1
+
+model:
+  max_life_months: 360          # forecast horizon cap
+  start_lag_months: 1           # first forecast month = last reported month + this
+  min_history_months: 3         # leases with fewer usable months use the type curve alone
+  blend_full_months: 24         # history length at which the lease fit fully replaces the type curve decline
+  # Operator economic limit: production stops when 8/8ths revenue minus this per-well monthly cost goes negative.
+  # Royalty owners bear no operating cost, but the operator shuts wells in below this line. Placeholder: a typical
+  # lease operating expense for onshore Texas wells; replace with operator-specific LOE when available.
+  operating_cost_per_well_month: 3000
+
+decline_bounds:                 # Arps parameter bounds by basin (annual nominal decline Di, hyperbolic b, terminal Dmin)
+  default:       { di_min: 0.05, di_max: 2.5, b_min: 0.0, b_max: 1.5, dmin: 0.08 }
+  permian:       { di_min: 0.05, di_max: 2.5, b_min: 0.3, b_max: 1.4, dmin: 0.08 }
+  eagle-ford:    { di_min: 0.05, di_max: 2.5, b_min: 0.3, b_max: 1.3, dmin: 0.08 }
+  haynesville:   { di_min: 0.05, di_max: 2.5, b_min: 0.4, b_max: 1.2, dmin: 0.07 }
+  barnett:       { di_min: 0.05, di_max: 2.0, b_min: 0.3, b_max: 1.5, dmin: 0.06 }
+
+# Fallback decline when a lease has too little history and its type curve has too few samples.
+fallback_decline: { di: 0.30, b: 0.9 }
+
+reference_interest:
+  # Leases have no recorded owner until title work runs (Week 3 agents). Until then each lease is valued for this
+  # reference position so leases can be ranked; values scale linearly with NRA. Replaced by the recorded NRI per owner.
+  nra: 20                        # net royalty acres (1 NRA = 1 net mineral acre at a 1/8 royalty)
+  standard_royalty: 0.125
+  unit_acres:                    # assumed spacing unit acreage when the lease's acreage is not on file
+    default: 640
+    permian: 1280
+    eagle-ford: 640
+    haynesville: 640
+    barnett: 320
+
+prices:
+  default_deck: eia_steo        # flat | escalating | eia_steo
+  flat: { oil: 74.20, gas: 3.18 }
+  escalating: { oil: 70.00, gas: 3.00, annual_escalation: 0.02, cap_oil: 90.00, cap_gas: 4.50 }
+  # Months beyond the EIA STEO horizon hold the last forecast month flat (no escalation).
+  steo: { oil_series: WTIPUUS, gas_series: NGHHUUS }   # $/bbl and $/MMBtu, matching the historical EIA spot series
+
+differentials:                  # realized price = benchmark price + differential ($/bbl, $/mcf), then shrink
+  default:     { oil: -3.00, gas: -0.45, gas_shrink: 0.92 }
+  permian:     { oil: -1.50, gas: -1.20, gas_shrink: 0.88 }
+  eagle-ford:  { oil: -1.00, gas: -0.30, gas_shrink: 0.92 }
+  haynesville: { oil: -4.00, gas: -0.35, gas_shrink: 0.96 }
+  barnett:     { oil: -3.50, gas: -0.40, gas_shrink: 0.94 }
+
+deductions:                     # post-production costs charged to the royalty owner unless the lease is cost-free
+  default:     { oil_per_bbl: 0.00, gas_per_mcf: 0.35, gas_pct: 0.00, cost_free: false }
+  haynesville: { oil_per_bbl: 0.00, gas_per_mcf: 0.55, gas_pct: 0.00, cost_free: false }
+
+undeveloped:                    # risk factors and timing for locations not yet producing
+  permitted: { risk: 0.75, delay_months: 9 }
+  duc:       { risk: 0.85, delay_months: 4 }
+  drilling:  { risk: 0.90, delay_months: 3 }
+
+offer:
+  target_irr: 0.18              # recommended offer = PV of cash flow at this annual return
+  min_irr: 0.12                 # walk-away price = PV at this return (the most to ever pay)
+  max_pdp_pv10_multiple: 1.00   # cap: never pay more than this multiple of PDP PV10
+  max_cash_flow_months: 60      # cap: never pay more than this many months of current income
+  band: 0.07                    # offer range = recommended ± this share, never above walk-away
+
+risk:
+  monte_carlo_runs: 1000
+  seed: 20261218                # fixed seed: same inputs give the same distribution
+  oil_price_sigma: 0.25         # lognormal sigma of a lifetime price multiplier
+  gas_price_sigma: 0.35
+  price_correlation: 0.5
+  decline_sigma: 0.15           # lognormal sigma of a Di multiplier
+  undeveloped_delay_max_months: 12
+  price_multipliers: [0.7, 0.85, 1.0, 1.15, 1.3]
+  discount_rates: [0.08, 0.10, 0.12, 0.15, 0.20]
+  decline_multipliers: [0.8, 1.0, 1.2]
+
+storage:
+  max_opportunities: 2000       # best leases kept as opportunities (passing statuses first, then score) (database is capped at 500 MB)
+  cashflows_top: 250            # monthly cash flow rows kept for the top N; the rest keep annual summaries

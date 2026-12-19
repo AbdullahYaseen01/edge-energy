@@ -33,6 +33,7 @@ flowchart LR
   end
   EIA & RRC & TIGER & ATLAS --> C
   SONRIS -. 403 .-> C
+  DB --> ENG[Valuation engine<br/>python -m engine] --> DB
   S --> R --> C --> DB
   UI --> LD --> SVC --> DB
   UI -- TanStack Query --> API --> SVC
@@ -146,7 +147,21 @@ Pages that use the agents' tables:
 | Owner Research (`/owners`) | Owners found in documents with tract interests, NRA, aliases and signal evidence, once any exist; until then the sample book |
 | Tract (`/tracts/[id]`) | Ownership, documents and audit tabs for one tract, linked from owner profiles |
 
-Opportunity asset pages still use the sample book because no opportunity is linked to a real tract yet.
+## Valuation, scoring and contacts (Week 4)
+
+```bash
+python -m engine run          # value and score every producing Texas lease; nightly after ingestion
+python -m engine backtest     # forecast accuracy report
+python -m engine report       # scoring distribution, golden valuations, contact cost
+python -m agents contacts run # find and verify owner contacts (mock providers until the client picks paid ones)
+```
+
+The engine stores the 2,000 best leases as opportunities. The Command Center, Opportunity Explorer, asset pages (Overview, Production, Valuation), Valuation Studio, Investment Criteria and the Market Intelligence type curves read them. How values and scores are built: [VALUATION.md](VALUATION.md) and [SCORING.md](SCORING.md). Contact rules: [CONTACTS_COMPLIANCE.md](CONTACTS_COMPLIANCE.md). Reports land in `reports/`.
+
+| Route | Does |
+| --- | --- |
+| `GET/POST /api/criteria` | Read the saved criteria; preview (`dryRun`, analyst) or save a new version and rescore the stored book (admin) |
+| `GET/POST /api/scenarios` | List and save named Valuation Studio scenarios per opportunity |
 
 ## Checks
 
@@ -172,9 +187,9 @@ TEST_DATABASE_URL=... python -m pytest ingestion/tests/test_idempotent_load.py  
 | `agents/` | Document agents: OCR, Claude provider, prompts, title math, job queue, eval gold set |
 | `mock/` | Seeded generator for data that has no real source yet |
 
-## Mock data that remains
+## Sample data that remains
 
-Opportunities, valuations, pipeline and outreach still come from the seeded world, and so do owners until the agents have found any (seed `20261207`, as of 7 Dec 2026). They sit behind `USE_MOCK_OPPORTUNITIES=true`. On the Command Center, those KPIs carry a **Sample** tag when real data is on. People, phones, and emails are fictional.
+Pipeline deals, outreach drafts, and owners (until the title agents find real ones) still come from the seeded world (seed `20261207`). Those Command Center KPIs carry a **Sample** tag. People, phones, and emails in it are fictional. With no database, or before the engine's first run, opportunities fall back to the same sample book.
 
 ## Design tokens
 

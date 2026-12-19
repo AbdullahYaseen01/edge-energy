@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { AS_OF, AS_OF_MS, BASIN_META, DEFAULT_BUY_BOX, QUALIFIED_SCORE, priorWindow, rangeStartMs } from "@/lib/constants";
 import { filterOpportunities } from "@/lib/filters";
 import { formatMoney, formatPct, formatShortPlace } from "@/lib/format";
@@ -9,6 +10,7 @@ import { getSession, roleAllows } from "@/server/auth";
 import { realDataEnabled } from "@/server/env";
 import * as real from "@/server/data/real";
 import * as agents from "@/server/services/agents";
+import * as engineData from "@/server/services/opportunities";
 import { searchReal } from "@/server/services/search";
 import { listDataSources } from "@/server/services/sources";
 import type {
@@ -96,11 +98,31 @@ function progressIndex(stage: PipelineStage) {
   return order[stage];
 }
 
+/**
+ * The engine's opportunity book (engine/run.py writes it nightly). Null when there is no database or the engine has not run,
+ * in which case the desk shows the sample book.
+ */
+const engineBook = cache(async (): Promise<OpportunitySummary[] | null> => {
+  if (!realDataEnabled()) return null;
+  const book = await engineData.listEngineOpportunities();
+  return book.length ? book : null;
+});
+
+/** Opportunities that pass the buy box: qualified or watchlist. */
+function passing(book: OpportunitySummary[]) {
+  return book.filter((item) => item.status === "qualified" || item.status === "watchlist");
+}
+
 export async function getOpportunities(filters: OpportunityFilters = {}) {
-  return filterOpportunities(getWorld().opportunities.map(toSummary), filters);
+  return filterOpportunities((await engineBook()) ?? getWorld().opportunities.map(toSummary), filters);
 }
 
 export async function getOpportunity(id: string) {
+  // Sample pipeline deals still point at sample assets, so those ids fall back to the sample book.
+  if (realDataEnabled() && !id.startsWith("EDG-")) {
+    const live = await engineData.getEngineOpportunity(id);
+    if (live) return live;
+  }
   return getWorld().opportunities.find((opportunity) => opportunity.id === id || opportunity.assetId === id) ?? null;
 }
 
@@ -198,13 +220,13 @@ export async function getWells(basin: BasinId | "all" = "all") {
 
 /**
  * With a database, wells and permits load by viewport on the client (`live`), so the server sends none.
- * Opportunities stay on the mock book until Weeks 3-4 (USE_MOCK_OPPORTUNITIES).
+ * Opportunities come from the engine book once it has run.
  */
 export async function getMapData(basin: BasinId | "all" = "all") {
   const world = getWorld();
   const live = realDataEnabled();
   return {
-    opportunities: world.opportunities.filter((opportunity) => basin === "all" || opportunity.basin === basin).map(toSummary),
+    opportunities: ((await engineBook()) ?? world.opportunities.map(toSummary)).filter((opportunity) => basin === "all" || opportunity.basin === basin),
     wells: live ? [] : world.wells.filter((well) => basin === "all" || well.basin === basin),
     live,
   };
@@ -291,9 +313,40 @@ export async function getCommandCenter(query: GlobalQuery): Promise<CommandCente
     { ...kpi("producing", "Producing wells", headline.producing.toLocaleString("en-US"), headline.producing, 0, "Texas wells in scope", [], "high", "Wells whose latest regulatory status is producing.", "/map"), provenance: permits },
     { ...kpi("wti", "WTI spot", last ? `$${last.wti.toFixed(2)}` : "—", last?.wti ?? 0, last && first ? change(last.wti, first.wti) : 0, "30-day change", prices.map((point) => point.wti), "high", `Henry Hub ${last ? `$${last.hh.toFixed(2)}` : "—"}/MMBtu on the same day.`, "/market"), provenance: priceSource },
   ];
+  const book = await engineBook();
+  if (!book) {
+    return {
+      ...base,
+      kpis: [...realKpis, ...base.kpis.map((metric) => ({ ...metric, sample: true }))],
+      permitSeries,
+      prices,
+      provenance: { permits, prices: priceSource },
+    };
+  }
+  const inScope = book.filter((item) => query.basin === "all" || item.basin === query.basin);
+  const pass = passing(inScope).sort((a, b) => b.score - a.score);
+  const run = await engineData.lastEngineRun();
+  const engineSource = { source: "EDGE valuation engine (Texas RRC production, engine price deck)", asOf: run?.finishedAt ?? permits.asOf };
+  const coverage = run ? `${inScope.length.toLocaleString("en-US")} highest-ranked of ${run.valued.toLocaleString("en-US")} leases valued last night` : `${inScope.length.toLocaleString("en-US")} valued leases`;
+  const engineKpis: KpiMetric[] = [
+    { ...kpi("qualified", "Leases passing the buy box", pass.length.toLocaleString("en-US"), pass.length, 0, `${inScope.filter((item) => item.status === "qualified").length} qualified · ${inScope.filter((item) => item.status === "watchlist").length} watchlist`, [], "medium", `Qualified or watchlist under the saved investment criteria. Shown: the ${coverage}.`, "/opportunities"), provenance: engineSource },
+    { ...kpi("value", "PV10 of passing leases", formatMoney(sum(pass.map((item) => item.pv10)), true), sum(pass.map((item) => item.pv10)), 0, "reference interests", [], "medium", "Sum of PV10 for passing leases, each valued for a 20 NRA reference interest until owners are traced.", "/opportunities"), provenance: engineSource },
+    { ...kpi("irr", "Avg. IRR at offer", formatPct(mean(pass.map((item) => item.irr))), mean(pass.map((item) => item.irr)) * 100, 0, "passing leases", [], "medium", "Pre-tax IRR if each recommended offer is paid, on the price deck named on each asset page.", "/valuation"), provenance: engineSource },
+    { ...kpi("payout", "Avg. payout period", `${Math.round(mean(pass.map((item) => Math.min(item.payoutMonths, 360))))} mo`, mean(pass.map((item) => item.payoutMonths)), 0, "shorter is better", [], "medium", "Months of forecast net cash needed to recover the recommended offer.", "/valuation"), provenance: engineSource },
+  ];
+  const sampleKpis = base.kpis.filter((metric) => !["qualified", "value", "irr", "payout"].includes(metric.id)).map((metric) => ({ ...metric, sample: true }));
   return {
     ...base,
-    kpis: [...realKpis, ...base.kpis.map((metric) => ({ ...metric, sample: true }))],
+    newQualified24h: pass.filter((item) => Date.parse(item.discoveredAt) > Date.now() - 86400000).length,
+    kpis: [...realKpis, ...engineKpis, ...sampleKpis],
+    topOpportunities: pass.slice(0, 10),
+    compositionTitle: "Passing leases by basin",
+    composition: (["haynesville", "permian", "eagle-ford", "barnett"] as BasinId[]).map((id) => ({
+      label: BASIN_META[id].label,
+      count: pass.filter((item) => item.basin === id).length,
+      value: sum(pass.filter((item) => item.basin === id).map((item) => item.pv10)),
+    })),
+    hotspots: pass.slice(0, 60).map((item) => ({ id: item.id, lat: item.lat, lng: item.lng, score: item.score, label: `${item.assetId} · ${item.score}` })),
     permitSeries,
     prices,
     provenance: { permits, prices: priceSource },
@@ -492,6 +545,18 @@ export async function getDailyBrief(query: GlobalQuery): Promise<DailyBrief> {
 
 export async function getDefaultCriteria(): Promise<BuyBox> {
   return DEFAULT_BUY_BOX;
+}
+
+export async function getTypeCurves(basin: BasinId | "all" = "all") {
+  if (!realDataEnabled()) return [];
+  return (await engineData.listTypeCurves()).filter((curve) => basin === "all" || curve.basin === basin);
+}
+
+/** Saved engine criteria, when the engine book exists. */
+export async function getEngineCriteria() {
+  if (!(await engineBook())) return null;
+  const [saved, session] = await Promise.all([engineData.loadCriteria(), getSession()]);
+  return { ...saved, canSave: session?.role === "admin" };
 }
 
 function kpi(

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/shared/page-header";
+import { EngineStudio } from "@/components/valuation/engine-studio";
 import { Button } from "@/components/ui/button";
 import { ASSET_TYPE_META } from "@/lib/constants";
 import { formatMoney, formatNumber, formatPct } from "@/lib/format";
@@ -11,6 +12,10 @@ import { cashMultiple, irrAnnual, npv, payoutMonths, projectAsset, type Projecti
 import type { OpportunityDetail, OpportunitySummary } from "@/types";
 
 export function ValuationStudio({ assets, initial }: { assets: OpportunitySummary[]; initial: OpportunityDetail }) {
+  return initial.engine ? <EngineStudio assets={assets} initial={initial} /> : <SampleStudio assets={assets} initial={initial} />;
+}
+
+function SampleStudio({ assets, initial }: { assets: OpportunitySummary[]; initial: OpportunityDetail }) {
   const asset = initial;
   const [wti, setWti] = useState(initial.economics.baseWti);
   const [hh, setHh] = useState(initial.economics.baseHenryHub);

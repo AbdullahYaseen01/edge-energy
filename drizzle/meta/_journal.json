@@ -50,6 +50,13 @@
       "when": 1797578785624,
       "tag": "0006_map_overview_tiles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797605878039,
+      "tag": "0007_week4_valuation_scoring_contacts",
+      "breakpoints": true
     }
   ]
 }

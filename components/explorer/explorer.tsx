@@ -5,6 +5,7 @@ import { LayoutGrid, Table2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { STATUS_META, StatusBadge } from "@/components/asset/engine-panels";
 import { ConfidenceBadge } from "@/components/shared/confidence-badge";
 import { DataTable } from "@/components/shared/data-table";
 import { EmptyState, PageHeader } from "@/components/shared/page-header";
@@ -16,7 +17,7 @@ import { downloadCsv } from "@/lib/csv";
 import { filterOpportunities } from "@/lib/filters";
 import { formatAcres, formatMoney, formatPct, formatShortPlace, signalLabel } from "@/lib/format";
 import { useWorkspace } from "@/store/workspace-store";
-import type { AssetType, ConfidenceLevel, OpportunityFilters, OpportunitySummary, SellerSignal } from "@/types";
+import type { AssetType, ConfidenceLevel, OpportunityFilters, OpportunityStatus, OpportunitySummary, SellerSignal } from "@/types";
 
 function chips(filters: OpportunityFilters) {
   const items: { key: string; label: string; clear: Partial<OpportunityFilters> }[] = [];
@@ -44,6 +45,14 @@ const SAVED = [
   { id: "funds", name: "Suspended funds", filters: { sellerSignals: ["unclaimed"] as SellerSignal[] } },
 ];
 
+const LIVE_VIEWS = [
+  { id: "qualified", name: "Qualified only", filters: {}, status: "qualified" as const },
+  { id: "passing", name: "Passing the buy box", filters: {}, status: "passing" as const },
+  { id: "irr", name: "IRR over 25%", filters: { irrMin: 25 }, status: "passing" as const },
+  { id: "permian", name: "Permian", filters: { basin: "permian" as const }, status: "passing" as const },
+  { id: "review", name: "Needs review", filters: {}, status: "needs_review" as const },
+];
+
 export function Explorer({ opportunities, initialCounty = "", initialOperator = "", initialState = "all" }: { opportunities: OpportunitySummary[]; initialCounty?: string; initialOperator?: string; initialState?: "TX" | "LA" | "all" }) {
   const addDeals = useWorkspace((state) => state.addDeals);
   const enqueueOutreach = useWorkspace((state) => state.enqueueOutreach);
@@ -51,9 +60,15 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
   const [filters, setFilters] = useState<OpportunityFilters>({ county: initialCounty || undefined, operator: initialOperator || undefined, state: initialState, hideClosed: true, producing: "all" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<OpportunitySummary | null>(null);
-  const rows = useMemo(() => filterOpportunities(opportunities, filters), [opportunities, filters]);
+  const live = opportunities.some((row) => row.status);
+  const [status, setStatus] = useState<OpportunityStatus | "passing" | "all">(live ? "passing" : "all");
+  const rows = useMemo(() => filterOpportunities(opportunities, filters).filter((row) => status === "all" || (status === "passing" ? row.status === "qualified" || row.status === "watchlist" : row.status === status)), [opportunities, filters, status]);
+  const countyOptions = useMemo(() => (live ? [...new Set(opportunities.map((row) => row.county))].sort() : COUNTIES.map((county) => county.name)), [live, opportunities]);
+  const operatorOptions = useMemo(() => (live ? [...new Set(opportunities.map((row) => row.operator))].sort() : OPERATORS), [live, opportunities]);
+  const views = live ? LIVE_VIEWS : SAVED;
   const columns = useMemo<ColumnDef<OpportunitySummary, unknown>[]>(() => [
     { id: "score", header: "Score", accessorFn: (row) => row.score, cell: ({ row }) => <ScoreRing score={row.original.score} size={34} /> },
+    { id: "status", header: "Status", accessorFn: (row) => row.status ?? "", cell: ({ row }) => (row.original.status ? <StatusBadge status={row.original.status} /> : null) },
     { id: "asset", header: "Asset", accessorFn: (row) => row.assetId, cell: ({ row }) => <div><p className="font-medium">{row.original.assetId}</p><p className="text-xs text-muted-foreground">{row.original.operator}</p></div> },
     { id: "place", header: "County", accessorFn: (row) => row.county, cell: ({ row }) => formatShortPlace(row.original.county, row.original.countyKind) },
     { id: "type", header: "Type", accessorFn: (row) => row.assetType, cell: ({ row }) => <StatusPill tone={row.original.producing ? "producing" : "permitted"}>{ASSET_TYPE_META[row.original.assetType].short}</StatusPill> },
@@ -131,7 +146,7 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
         </div>
       } />
       <div className="flex flex-wrap gap-2">
-        {SAVED.map((view) => <button key={view.id} type="button" className="rounded-full border px-3 py-1 text-xs hover:bg-muted" onClick={() => setFilters({ hideClosed: true, ...view.filters })}>{view.name}</button>)}
+        {views.map((view) => <button key={view.id} type="button" className="rounded-full border px-3 py-1 text-xs hover:bg-muted" onClick={() => { setFilters({ hideClosed: true, ...view.filters }); if ("status" in view) setStatus(view.status); }}>{view.name}</button>)}
       </div>
       <div className="flex flex-wrap gap-2">
         {chips(filters).map((chip) => (
@@ -140,11 +155,12 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
       </div>
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <aside className="surface-card h-fit space-y-3 p-4">
+          {live ? <label className="block text-xs text-muted-foreground">Status<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="passing">Passing the buy box</option><option value="all">All stored leases</option>{(Object.keys(STATUS_META) as OpportunityStatus[]).map((key) => <option key={key} value={key}>{STATUS_META[key].label}</option>)}</select></label> : null}
           <label className="block text-xs text-muted-foreground">Search<input className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm text-foreground" value={filters.query ?? ""} onChange={(event) => patch({ query: event.target.value })} /></label>
           <label className="block text-xs text-muted-foreground">Basin<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.basin ?? "all"} onChange={(event) => patch({ basin: event.target.value as OpportunityFilters["basin"] })}><option value="all">All basins</option>{BASIN_ORDER.map((id) => <option key={id} value={id}>{BASIN_META[id].label}</option>)}</select></label>
           <label className="block text-xs text-muted-foreground">State<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.state ?? "all"} onChange={(event) => patch({ state: event.target.value as OpportunityFilters["state"] })}><option value="all">Texas and Louisiana</option><option value="TX">Texas</option><option value="LA">Louisiana</option></select></label>
-          <label className="block text-xs text-muted-foreground">County / parish<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.county ?? ""} onChange={(event) => patch({ county: event.target.value || undefined })}><option value="">All</option>{COUNTIES.map((county) => <option key={`${county.state}-${county.name}`} value={county.name}>{county.name}</option>)}</select></label>
-          <label className="block text-xs text-muted-foreground">Operator<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.operator ?? ""} onChange={(event) => patch({ operator: event.target.value || undefined })}><option value="">All</option>{OPERATORS.map((operator) => <option key={operator} value={operator}>{operator}</option>)}</select></label>
+          <label className="block text-xs text-muted-foreground">County / parish<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.county ?? ""} onChange={(event) => patch({ county: event.target.value || undefined })}><option value="">All</option>{countyOptions.map((county) => <option key={county} value={county}>{county}</option>)}</select></label>
+          <label className="block text-xs text-muted-foreground">Operator<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.operator ?? ""} onChange={(event) => patch({ operator: event.target.value || undefined })}><option value="">All</option>{operatorOptions.map((operator) => <option key={operator} value={operator}>{operator}</option>)}</select></label>
           <fieldset className="space-y-1"><legend className="text-xs text-muted-foreground">Asset type</legend>{(Object.keys(ASSET_TYPE_META) as AssetType[]).map((type) => <label key={type} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={filters.assetTypes?.includes(type) ?? false} onChange={(event) => { const current = new Set(filters.assetTypes ?? []); if (event.target.checked) current.add(type); else current.delete(type); patch({ assetTypes: [...current] }); }} />{ASSET_TYPE_META[type].label}</label>)}</fieldset>
           <label className="block text-xs text-muted-foreground">Production<select className="mt-1 h-9 w-full rounded-md border bg-card px-2 text-sm" value={filters.producing ?? "all"} onChange={(event) => patch({ producing: event.target.value as OpportunityFilters["producing"] })}><option value="all">All</option><option value="producing">Producing</option><option value="non-producing">Non-producing</option></select></label>
           <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
@@ -158,7 +174,7 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={filters.hideClosed !== false} onChange={(event) => patch({ hideClosed: event.target.checked })} />Hide closed deals</label>
           <fieldset className="space-y-1"><legend className="text-xs text-muted-foreground">Seller signals</legend>{(Object.keys(SIGNAL_META) as SellerSignal[]).map((signal) => <label key={signal} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={filters.sellerSignals?.includes(signal) ?? false} onChange={(event) => { const current = new Set(filters.sellerSignals ?? []); if (event.target.checked) current.add(signal); else current.delete(signal); patch({ sellerSignals: [...current] }); }} />{signalLabel(signal)}</label>)}</fieldset>
           <fieldset className="space-y-1"><legend className="text-xs text-muted-foreground">Confidence</legend>{(["high", "medium", "low"] as ConfidenceLevel[]).map((level) => <label key={level} className="flex items-center gap-2 text-sm capitalize"><input type="checkbox" checked={filters.confidence?.includes(level) ?? false} onChange={(event) => { const current = new Set(filters.confidence ?? []); if (event.target.checked) current.add(level); else current.delete(level); patch({ confidence: [...current] }); }} />{level}</label>)}</fieldset>
-          <Button variant="outline" size="sm" onClick={() => setFilters({ hideClosed: true })}>Clear filters</Button>
+          <Button variant="outline" size="sm" onClick={() => { setFilters({ hideClosed: true }); setStatus("all"); }}>Clear filters</Button>
         </aside>
         <div className="min-w-0">
           {mode === "table" ? (
@@ -200,11 +216,20 @@ export function Explorer({ opportunities, initialCounty = "", initialOperator = 
                 <Metric label="Est. value" value={formatMoney(active.estimatedValue)} />
                 <Metric label="Offer" value={formatMoney(active.recommendedOffer)} />
                 <Metric label="IRR" value={formatPct(active.irr)} />
-                <Metric label="Payout" value={`${active.payoutMonths} mo`} />
+                <Metric label="Payout" value={active.payoutMonths >= 999 ? "Never" : `${active.payoutMonths} mo`} />
                 <Metric label="NRA" value={formatAcres(active.nra)} />
-                <Metric label="Nearest permit" value={`${active.nearestPermitMiles.toFixed(1)} mi`} />
+                {active.status ? <Metric label="Latest evidence" value={`${active.evidenceAgeDays ?? 0} days ago`} /> : <Metric label="Nearest permit" value={`${active.nearestPermitMiles.toFixed(1)} mi`} />}
               </div>
-              <p className="text-sm text-muted-foreground">{active.headline}</p>
+              {active.status ? (
+                <div className="space-y-2 rounded-md border p-3 text-sm">
+                  <div className="flex items-center justify-between"><StatusBadge status={active.status} /><span className="num">Score {active.score}</span></div>
+                  <p className="text-muted-foreground">{active.statusReason}</p>
+                  {Object.entries(active.components ?? {}).map(([name, value]) => (
+                    <div key={name} className="flex items-center gap-2 text-xs"><span className="w-20 capitalize">{name}</span><div className="h-1.5 flex-1 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.max(value, 0)}%` }} /></div><span className="num w-14 text-right">{value < 0 ? "n/a" : Math.round(value)}</span></div>
+                  ))}
+                  <p className="text-[11px] text-muted-foreground">Seller is n/a until owners are traced. Values are for a 20 NRA reference interest.</p>
+                </div>
+              ) : <p className="text-sm text-muted-foreground">{active.headline}</p>}
               <div className="flex flex-wrap gap-1">{active.sellerSignals.map((signal) => <StatusPill key={signal} tone="pending">{signalLabel(signal)}</StatusPill>)}</div>
               <div className="mt-auto flex gap-2">
                 <Button asChild><Link href={`/assets/${active.id}`}>Open full analysis</Link></Button>

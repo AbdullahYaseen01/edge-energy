@@ -38,3 +38,7 @@ jobs:
           python -m ingestion run "${{ github.event.inputs.source || 'all' }}" --"$mode"
       - if: always()
         run: python -m ingestion status
+      - name: Value and score leases
+        # Only after a successful load, so the engine never values half-loaded production.
+        if: success()
+        run: python -m engine run

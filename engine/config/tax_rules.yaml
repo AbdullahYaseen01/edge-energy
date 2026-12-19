@@ -1,0 +1,159 @@
+# Tax rules used by the valuation engine. Rates are fractions of gross value unless basis says otherwise.
+version: 1
+retrieved: "2026-12-18"
+rules:
+  # ---------------------------------------------------------------- Texas
+  - state: TX
+    tax_type: severance
+    product: oil
+    rate: 0.046
+    basis: pct_of_value
+    effective_from: "1951-09-01"
+    effective_to: null
+    applies_to_royalty: true
+    source_url: "https://comptroller.texas.gov/taxes/crude-oil/"
+    notes: >-
+      Tax Code ch. 202. 4.6% of market value; rate history page lists 4.6% from 1951-09-01 to date
+      (https://comptroller.texas.gov/taxes/natural-gas/cong-rate-history.php). Condensate is also 4.6%
+      (since 1953-08-27). The first purchaser remits; royalty owners bear their proportionate share via
+      deduction on the check. Not modeled: enhanced oil recovery (2.3%, plus up to a further 50% cut for
+      anthropogenic CO2), two-year inactive well (0%), low-producing lease credits.
+  - state: TX
+    tax_type: severance
+    product: gas
+    rate: 0.075
+    basis: pct_of_value
+    effective_from: "1969-10-01"
+    effective_to: null
+    applies_to_royalty: true
+    source_url: "https://comptroller.texas.gov/taxes/natural-gas/"
+    notes: >-
+      Tax Code ch. 201. 7.5% of market value; rate history lists 7.5% from 1969-10-01 to date. Usually
+      paid by the producer (or the purchaser by contract) and charged to royalty owners proportionately.
+      Not modeled (Railroad Commission certified exemptions): high-cost gas (0%-7.5% sliding by well cost),
+      flared gas (0%), gas that would otherwise be flared (0%), restimulated wells (0% up to $750,000),
+      two-year inactive wells (0%), low-producing well credits.
+  - state: TX
+    tax_type: regulatory_fee
+    product: oil
+    rate: 0.00625
+    basis: usd_per_bbl
+    effective_from: "2015-09-01"
+    effective_to: null
+    applies_to_royalty: true
+    source_url: "https://comptroller.texas.gov/taxes/crude-oil/"
+    notes: >-
+      Oil-Field Cleanup Regulatory Fee, $0.00625 (5/8 cent) per taxable barrel for report periods
+      September 2015 and later. September 2001 to August 2015 was $0.008125 (an extra 3/16 cent
+      regulatory tax). It is collected with the oil production tax on taxable barrels. Treating it as
+      shared by royalty owners follows how the tax is withheld; statute text was not retrievable.
+  - state: TX
+    tax_type: regulatory_fee
+    product: gas
+    rate: 0.000667
+    basis: usd_per_mcf
+    effective_from: null
+    effective_to: null
+    applies_to_royalty: true
+    source_url: "https://comptroller.texas.gov/taxes/natural-gas/"
+    notes: >-
+      Oil-Field Cleanup Regulatory Fee on Natural Gas, $0.000667 (1/15 cent) per MCF of taxable gas
+      produced and saved. The Comptroller page gives no start date (effective_from unknown, in force on
+      the retrieval date). It is immaterial at about $0.0007/MCF.
+  - state: TX
+    tax_type: ad_valorem
+    product: all
+    rate: 0.025
+    basis: pct_of_revenue_approx
+    effective_from: "2026-01-01"
+    effective_to: null
+    applies_to_royalty: true
+    source_url: "https://comptroller.texas.gov/taxes/property-tax/docs/96-1166.pdf"
+    notes: >-
+      APPROXIMATION, not a statutory rate. Producing mineral interests, royalties included, are taxable
+      real property. County appraisal districts value them as of January 1 by discounting projected net
+      income (Tax Code sec. 23.175). PTAD's 2026 discount-rate range is 13.25%-23.52%, with the county and
+      school tax rates added to the discount rate. The tax is levied at local total rates. In PTAD's 2025
+      lists (https://comptroller.texas.gov/taxes/property-tax/rates/index.php), school district rates have
+      a median of $0.96 per $100 (p10-p90 0.73-1.21) and county rates a median of $0.49 per $100
+      (0.30-0.80), so combined rates run about 1.5%-2.2% of appraised value once city and special
+      districts are added. If appraised value is about 1.2-1.6x one year's royalty revenue, which fits a
+      ~16% discount on declining wells, the tax is about 2%-3.5% of revenue. Default 2.5% is mid-range.
+      Override per county or with the actual tax bill. Effective date = tax year 2026 appraisal date.
+  # ------------------------------------------------------------ Louisiana
+  - state: LA
+    tax_type: severance
+    product: oil
+    rate: 0.125
+    basis: pct_of_value
+    effective_from: "2025-07-01"
+    effective_to: null
+    applies_to_royalty: true
+    condition: "completed_before:2025-07-01"   # also used when the completion date is unknown
+    source_url: "https://revenue.louisiana.gov/businesses/severance-tax/gas/"
+    notes: >-
+      La. R.S. 47:633(7). Full rate for oil and condensate (47:633(8)) from wells COMPLETED BEFORE
+      2025-07-01. The 12.5% rate predates 2025; effective_from marks the start of the current two-tier
+      schedule because the statute's original date was not verified. LDR's page states that the tax is
+      withheld from royalty payments. Not modeled: incapable 6.25%, stripper 3.125% (exempt if the average
+      value is under $20/bbl), inactive and orphan reduced rates, and horizontal wells completed before
+      2025-07-01 (2.5% for 7/2025-6/2026). Value = first-purchaser gross receipts less trucking, barging and
+      pipeline fees, or the posted field price if higher. LDR blocks automated clients, so the rates were
+      read from the Internet Archive copy of this page captured 2026-05-15.
+  - state: LA
+    tax_type: severance
+    product: oil
+    rate: 0.065
+    basis: pct_of_value
+    effective_from: "2025-07-01"
+    effective_to: null
+    applies_to_royalty: true
+    condition: "completed_on_or_after:2025-07-01"
+    source_url: "https://revenue.louisiana.gov/businesses/severance-tax/gas/"
+    notes: >-
+      Full rate for oil from wells COMPLETED ON OR AFTER 2025-07-01 (2025 reform), per LDR's severance
+      tax FAQ. The engine must choose between this rule and the 12.5% rule by well completion date and
+      default to 12.5% when the date is unknown. Horizontal wells completed after 2025-07-01: 1.3% for
+      7/2025-6/2026 (not modeled). Source is the Internet Archive copy captured 2026-05-15.
+  - state: LA
+    tax_type: severance
+    product: gas
+    rate: 0.098
+    basis: usd_per_mcf
+    effective_from: "2024-07-01"
+    effective_to: "2025-06-30"
+    applies_to_royalty: true
+    source_url: "https://revenue.louisiana.gov/businesses/severance-tax/gas/"
+    notes: >-
+      La. R.S. 47:633(9)(d)(i). Full rate per MCF at 15.025 psia and 60 F. LDR resets it every July 1 and
+      the floor is 7 cents. Kept for historical months.
+  - state: LA
+    tax_type: severance
+    product: gas
+    rate: 0.1052
+    basis: usd_per_mcf
+    effective_from: "2025-07-01"
+    effective_to: null
+    applies_to_royalty: true
+    source_url: "https://revenue.louisiana.gov/businesses/severance-tax/gas/"
+    notes: >-
+      LDR period 2025-07-01 to 2026-06-30. Carried forward (effective_to null) because the rate effective
+      2026-07-01 could not be retrieved; replace it once LDR publishes it. Not modeled: incapable oil-well
+      gas $0.03, incapable gas-well gas $0.013, inactive/orphan half and quarter rates, and qualifying
+      horizontal gas wells ($0.000 for 7/2025-6/2026). Source is the Internet Archive copy captured
+      2026-05-15.
+  - state: LA
+    tax_type: ad_valorem
+    product: all
+    rate: 0.0
+    basis: pct_of_revenue_approx
+    effective_from: "2026-01-01"
+    effective_to: null
+    applies_to_royalty: false
+    source_url: "https://www.latax.state.la.us/"
+    notes: >-
+      NOT VERIFIED (the Louisiana Tax Commission site returned 403). Our understanding is that oil and gas
+      wells and equipment are assessed to the operator or working interest under LTC rules, and mineral
+      rights and royalties are not separately assessed to royalty owners. Default 0 for royalty owners.
+      Confirm with the LTC or the parish assessor before relying on this. The effective date is the 2026
+      assessment date (placeholder).

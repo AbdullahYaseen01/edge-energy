@@ -8,6 +8,7 @@
   eval [--provider mock]    run the gold-set evaluation and write the report
   export-gold               turn fully reviewed documents into gold eval cases
   status                    queue depth, spend today and this month
+  contacts run [--limit N] [--dry-run] | contacts report   Week 4 contact discovery; see CONTACTS_COMPLIANCE.md
 """
 
 from __future__ import annotations
@@ -138,6 +139,10 @@ def main() -> int:
     e.add_argument("--provider", default=None)
     sub.add_parser("status")
     sub.add_parser("export-gold")
+    c = sub.add_parser("contacts")
+    c.add_argument("action", choices=["run", "report"])
+    c.add_argument("--limit", type=int, default=None)
+    c.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     settings = load_agent_settings()
     if not settings.database_url and args.command != "eval":
@@ -173,6 +178,10 @@ def main() -> int:
         elif args.command == "status":
             today, month = _spend(conn)
             print({"queue": queue.depth(conn), "spend_today_usd": round(today, 4), "spend_month_usd": round(month, 4)})
+        elif args.command == "contacts":
+            from .contacts.run import cli as contacts_cli
+
+            contacts_cli(conn, _org(conn), args.action, args.limit, args.dry_run)
         conn.commit()
     return 0
 

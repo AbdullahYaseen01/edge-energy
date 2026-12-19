@@ -177,6 +177,61 @@ export interface OpportunitySummary {
   lastNetCash: number;
   pipelineStage: PipelineStage | null;
   headline: string;
+  /** Set on opportunities computed by the valuation engine (Week 4); absent on the sample book. */
+  status?: OpportunityStatus;
+  statusReason?: string;
+  components?: Record<string, number>;
+  evidenceAgeDays?: number;
+  referenceInterest?: boolean;
+}
+
+export type OpportunityStatus = "qualified" | "watchlist" | "needs_review" | "disqualified";
+
+export interface ForecastInfo {
+  model: string;
+  qi: number;
+  di: number;
+  b: number;
+  dmin: number;
+  blendWeight: number;
+  r2: number | null;
+  mape: number | null;
+  nMonths: number;
+  typeCurveKey: string | null;
+}
+
+export interface EngineView {
+  positives: string[];
+  negatives: string[];
+  filtersFailed: string[];
+  pv: Record<string, number>;
+  pdpPv10: number;
+  undevelopedPv10: number;
+  walkAway: number;
+  offerBinding: string;
+  moic: number;
+  currentMonthlyIncome: number;
+  ltmIncome: number;
+  ltmMonths: number;
+  lifeMonths: number;
+  remaining: { gross_oil_bbl: number; gross_gas_mcf: number; net_oil_bbl: number; net_gas_mcf: number };
+  forecast: { oil: ForecastInfo; gas: ForecastInfo };
+  history: { month: string; oil: number; gas: number }[];
+  startMonth: string;
+  annualNet: number[];
+  sensitivity: { price_multipliers: number[]; discount_rates: number[]; pv: number[][] } | null;
+  decline: { decline_multipliers: number[]; pv10: number[] } | null;
+  monteCarlo: { runs: number; p10: number; p50: number; p90: number; mean: number; prob_target_irr: number; histogram: { edges: number[]; counts: number[] } } | null;
+  deck: { name: string; kind: string; version: number; sourceUrl: string | null };
+  taxes: { oil_pct: number; gas_pct: number; oil_per_bbl: number; gas_per_mcf: number; revenue_pct: number; sources: string[] };
+  terms: Record<string, unknown>;
+  inputsHash: string;
+  modelVersion: string;
+  valuedAt: string;
+  summary: string;
+  citations: { n: number; text: string; source: string; field: string }[];
+  evidence: { kind: string; date: string | null; source: string; detail: string }[];
+  model: import("@/lib/engine").EngineModel;
 }
 
 export interface NearbyWell {
@@ -192,6 +247,7 @@ export interface NearbyWell {
 }
 
 export interface OpportunityDetail extends OpportunitySummary {
+  engine?: EngineView;
   thesis: string;
   bullets: CitedPoint[];
   economics: AssetEconomics;

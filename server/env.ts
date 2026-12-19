@@ -10,10 +10,6 @@ const schema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
   USE_MOCK_DATA: flag,
-  USE_MOCK_OPPORTUNITIES: z
-    .enum(["true", "false", "1", "0"])
-    .optional()
-    .transform((value) => value !== "false" && value !== "0"),
 });
 
 export type ServerEnv = z.infer<typeof schema>;
