@@ -31,7 +31,7 @@ export function CommandCenter({ data }: { data: CommandCenterData }) {
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#b8fff3]">Welcome back, Nathan</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Command Center</h1>
           <p className="mt-2 text-sm text-white/80">
-            AI found {data.newQualified24h} new qualified {data.newQualified24h === 1 ? "opportunity" : "opportunities"} in the last 24 hours. They are already counted in Qualified opportunities below. Review them before approving outreach.
+            AI found {data.newQualified24h} new qualified {data.newQualified24h === 1 ? "opportunity" : "opportunities"} in the last 24 hours. They are already counted in the figures below. Review them before approving outreach.
           </p>
           <Link href="/opportunities" className="mt-4 inline-flex h-9 items-center rounded-md bg-brand px-3 text-sm font-semibold text-brand-ink">Review new targets</Link>
         </div>

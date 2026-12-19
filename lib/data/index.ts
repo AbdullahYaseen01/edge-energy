@@ -337,7 +337,7 @@ export async function getCommandCenter(query: GlobalQuery): Promise<CommandCente
   const sampleKpis = base.kpis.filter((metric) => !["qualified", "value", "irr", "payout"].includes(metric.id)).map((metric) => ({ ...metric, sample: true }));
   return {
     ...base,
-    newQualified24h: pass.filter((item) => Date.parse(item.discoveredAt) > Date.now() - 86400000).length,
+    newQualified24h: pass.filter((item) => item.status === "qualified" && Date.parse(item.discoveredAt) > Date.now() - 86400000).length,
     kpis: [...realKpis, ...engineKpis, ...sampleKpis],
     topOpportunities: pass.slice(0, 10),
     compositionTitle: "Passing leases by basin",
